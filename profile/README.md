@@ -1,56 +1,74 @@
 <p align="center">
-  <img src="./assets/hero.svg" alt="ILLAB Banner" width="100%" />
+  <img src="./assets/hero.svg" alt="Digital Network 7 Banner" width="100%" />
 </p>
 
 <p align="center">
-  <a href="https://illab.org"><img alt="Website" src="https://img.shields.io/badge/Website-illab.org-0B5FFF?style=for-the-badge&logo=google-chrome&logoColor=white"></a>
-  <a href="https://hub.docker.com/u/illab"><img alt="Docker Hub" src="https://img.shields.io/badge/DockerHub-illab-2496ED?style=for-the-badge&logo=docker&logoColor=white"></a>
-  <a href="https://github.com/illab-org"><img alt="GitHub Org" src="https://img.shields.io/badge/GitHub-illab--org-181717?style=for-the-badge&logo=github&logoColor=white"></a>
+  <a href="https://dn7.cn"><img alt="Website" src="https://img.shields.io/badge/Website-dn7.cn-0B5FFF?style=for-the-badge&logo=google-chrome&logoColor=white"></a>
+  <a href="https://github.com/Digital-Network-7"><img alt="GitHub Org" src="https://img.shields.io/badge/GitHub-Digital--Network--7-181717?style=for-the-badge&logo=github&logoColor=white"></a>
+  <a href="https://github.com/Digital-Network-7/DN7-Panel"><img alt="DN7 Panel" src="https://img.shields.io/badge/DN7%20Panel-Open%20Source-22D3EE?style=for-the-badge&logo=github&logoColor=white"></a>
 </p>
 
-## We Build Reliable Software Systems
+## Home of DN7 Panel
 
-`ILLAB` is an engineering organization focused on practical, production-ready software.
-We value reliability, maintainability, and transparent collaboration.
+`Digital Network 7` builds and maintains `DN7 Panel`, an open-source Linux host
+management panel designed to run directly on the machine it manages.
 
-## What We Care About
+## What DN7 Panel Is
 
-- `Reliability First`: predictable systems, stable releases, clear ownership.
-- `Open Engineering`: documented decisions, testable changes, review-driven quality.
-- `Cloud Native Delivery`: containerized workflows, reproducible environments, automation by default.
-- `Long-Term Maintainability`: simple architecture, measurable performance, secure foundations.
+`DN7 Panel` is a small static Rust binary that turns a Linux host into a
+managed node through an on-box web console.
 
-## Platform Links
+- `One binary`: static musl builds for Linux `x86_64` and `arm64`.
+- `No backend`: the console authenticates locally and operates on the host directly.
+- `No runtime dependencies`: no required Docker, Nginx, OpenSSL, or system CLI dependency just to start the panel.
+- `Self-managing`: installs to a stable path, daemonizes, adds boot autostart, and keeps itself alive with a supervisor.
+- `Secure by default`: machine-bound encrypted secrets, challenge-response login, optional HTTPS, and optional TOTP 2FA.
 
-- Website: `https://illab.org`
-- GitHub: `https://github.com/illab-org`
-- Docker Hub: `https://hub.docker.com/u/illab`
+## What It Manages
 
-## Engineering Principles
+- `Monitoring`: CPU, memory, disk, network throughput, and history charts.
+- `Terminal`: browser shell on the host and container shells through Docker exec.
+- `Docker`: images, containers, logs, networks, volumes, file transfer, and backups.
+- `Websites`: Nginx Docker-mode sites, proxy hosts, static sites, HTTPS, access lists, and reloads.
+- `MySQL`: DN7-provisioned MySQL/MariaDB lifecycle, accounts, databases, port mapping, and backups.
+- `Files`: browse, upload, download, and delete files on the host or inside containers.
 
-| Principle | How We Apply It |
-|---|---|
-| Design for failure | health checks, graceful degradation, and incident-ready observability |
-| Ship safely | CI checks, code reviews, and incremental rollouts |
-| Keep things reproducible | Docker-based workflows and explicit environment definitions |
-| Document decisions | architecture notes, runbooks, and clear contribution guides |
+## Quick Start
+
+Download the latest static binary from the
+[`DN7 Panel` releases](https://github.com/Digital-Network-7/DN7-Panel/releases),
+then run it on your Linux host:
+
+```sh
+chmod +x dn7-panel
+sudo ./dn7-panel
+```
+
+The panel installs itself under `/var/dn7/panel`, starts in the background by
+default, and serves the web console on port `1080`.
+
+## Open Source
+
+`DN7 Panel` is licensed under `AGPL-3.0-only`. The source, architecture notes,
+release assets, issues, and contribution workflow are public in the project
+repository.
 
 ## Collaboration
 
-We welcome collaboration through issues and pull requests.
+We welcome focused collaboration through issues and pull requests.
 
 - Report problems with reproducible steps and environment details.
 - Propose improvements with expected impact and migration notes.
 - Keep changes focused, tested, and easy to review.
 
-## Current Focus
+## Links
 
-- Build a dependable open engineering foundation for `illab.org` projects.
-- Publish container images and reference stacks under Docker Hub org `illab`.
-- Expand reusable internal standards into publicly useful repositories.
+- Website: `https://dn7.cn`
+- GitHub: `https://github.com/Digital-Network-7`
+- DN7 Panel: `https://github.com/Digital-Network-7/DN7-Panel`
 
 ---
 
 <p align="center">
-  Building dependable software, one clear decision at a time.
+  DN7 Panel: one static binary, one on-box console, one managed Linux host.
 </p>

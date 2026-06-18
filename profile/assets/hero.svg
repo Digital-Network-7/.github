@@ -1,29 +1,67 @@
-<svg width="1600" height="420" viewBox="0 0 1600 420" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ILLAB engineering banner">
+<svg width="1600" height="420" viewBox="0 0 1600 420" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="DN7 Panel Linux host management banner">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1600" y2="420" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#041C4A"/>
-      <stop offset="0.55" stop-color="#0B5FFF"/>
-      <stop offset="1" stop-color="#13A8B3"/>
+      <stop stop-color="#060912"/>
+      <stop offset="0.55" stop-color="#0A1020"/>
+      <stop offset="1" stop-color="#111827"/>
     </linearGradient>
-    <linearGradient id="stroke" x1="280" y1="90" x2="1320" y2="330" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#B9D3FF" stop-opacity="0.85"/>
-      <stop offset="1" stop-color="#D5FFF5" stop-opacity="0.85"/>
+    <linearGradient id="dn7" x1="0" y1="0" x2="1600" y2="420" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#22D3EE"/>
+      <stop offset="0.56" stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#8B5CF6"/>
     </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1180 190) rotate(133) scale(390 320)">
+      <stop stop-color="#22D3EE" stop-opacity="0.34"/>
+      <stop offset="0.5" stop-color="#3B82F6" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#8B5CF6" stop-opacity="0"/>
+    </radialGradient>
   </defs>
 
   <rect width="1600" height="420" rx="20" fill="url(#bg)"/>
+  <rect width="1600" height="420" rx="20" fill="url(#glow)"/>
 
-  <circle cx="1420" cy="90" r="210" fill="#FFFFFF" fill-opacity="0.07"/>
-  <circle cx="130" cy="350" r="170" fill="#FFFFFF" fill-opacity="0.06"/>
+  <g opacity="0.28" stroke="#5A78B4" stroke-width="1">
+    <path d="M0 70H1600"/>
+    <path d="M0 140H1600"/>
+    <path d="M0 210H1600"/>
+    <path d="M0 280H1600"/>
+    <path d="M0 350H1600"/>
+    <path d="M140 0V420"/>
+    <path d="M280 0V420"/>
+    <path d="M420 0V420"/>
+    <path d="M560 0V420"/>
+    <path d="M700 0V420"/>
+    <path d="M840 0V420"/>
+    <path d="M980 0V420"/>
+    <path d="M1120 0V420"/>
+    <path d="M1260 0V420"/>
+    <path d="M1400 0V420"/>
+  </g>
 
-  <path d="M250 300C370 220 490 330 610 250C730 170 850 280 970 210C1090 140 1210 245 1330 175" stroke="url(#stroke)" stroke-width="7" stroke-linecap="round"/>
+  <g transform="translate(1098 78)" stroke="url(#dn7)" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="142,8 266,80 266,224 142,296 18,224 18,80" opacity="0.55"/>
+    <path d="M142 152L142 8M142 152L266 80M142 152L266 224M142 152L142 296M142 152L18 224M142 152L18 80"/>
+  </g>
+  <g transform="translate(1098 78)" fill="url(#dn7)">
+    <circle cx="142" cy="152" r="19"/>
+    <circle cx="142" cy="8" r="12"/>
+    <circle cx="266" cy="80" r="12"/>
+    <circle cx="266" cy="224" r="12"/>
+    <circle cx="142" cy="296" r="12"/>
+    <circle cx="18" cy="224" r="12"/>
+    <circle cx="18" cy="80" r="12"/>
+  </g>
 
-  <text x="120" y="165" fill="#FFFFFF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="86" font-weight="700" letter-spacing="1.8">ILLAB</text>
-  <text x="120" y="230" fill="#DCE9FF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="34" font-weight="500" letter-spacing="0.8">Reliable Engineering for Real-World Systems</text>
+  <text x="120" y="120" fill="#22D3EE" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" letter-spacing="2">DIGITAL NETWORK 7</text>
+  <text x="120" y="192" fill="#FFFFFF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="82" font-weight="700" letter-spacing="0.6">DN7 Panel</text>
+  <text x="120" y="250" fill="#DDE7F7" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="31" font-weight="500">Static Linux host management console</text>
 
-  <rect x="120" y="268" width="240" height="44" rx="22" fill="#FFFFFF" fill-opacity="0.16"/>
-  <text x="146" y="298" fill="#FFFFFF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" font-weight="600">illab.org</text>
+  <rect x="120" y="288" width="172" height="44" rx="22" fill="#22D3EE" fill-opacity="0.14" stroke="#22D3EE" stroke-opacity="0.38"/>
+  <text x="146" y="318" fill="#FFFFFF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="23" font-weight="600">One binary</text>
 
-  <rect x="380" y="268" width="286" height="44" rx="22" fill="#FFFFFF" fill-opacity="0.16"/>
-  <text x="406" y="298" fill="#FFFFFF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" font-weight="600">Docker Hub: illab</text>
+  <rect x="312" y="288" width="176" height="44" rx="22" fill="#3B82F6" fill-opacity="0.14" stroke="#3B82F6" stroke-opacity="0.38"/>
+  <text x="338" y="318" fill="#FFFFFF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="23" font-weight="600">On-box</text>
+
+  <rect x="508" y="288" width="188" height="44" rx="22" fill="#8B5CF6" fill-opacity="0.14" stroke="#8B5CF6" stroke-opacity="0.38"/>
+  <text x="534" y="318" fill="#FFFFFF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="23" font-weight="600">Open source</text>
 </svg>
