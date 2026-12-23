@@ -6,31 +6,31 @@
   <strong>English</strong> · <a href="https://github.com/Digital-Network-7/.github/blob/main/profile/README.zh-CN.md">简体中文</a>
 </p>
 
-**Digital Network Seven (DN7)** is building tools for people who manage their own Linux servers and devices. Our goal is to let you use the same saved devices in a browser and the WeChat Mini Program, whether you connect to a public server or a NAS on your home network.
+**Digital Network Seven (DN7)** helps people manage their own Linux servers and devices. Choose a host in a browser, open an SSH terminal or use SFTP to browse and transfer files.
+
+**Local integration stage.** [Reproduce the eight-project checks](https://github.com/Digital-Network-7/.github/blob/main/verification/README.md) with temporary accounts and a restricted OpenSSH service on your machine. Use test data only. DN7 does not accept payments.
+
+## How a connection works
+
+1. Select a saved device and an identity in the browser. If the device requires host key review, check its fingerprint through a trusted channel first.
+2. Server checks access and assigns a Relay. The browser connects directly to the approved Relay, with separate grants for terminals and file transfers.
+3. Relay checks the target and host key before connecting to the approved SSH service. Revoking access stops the affected operations. DN7 uses a trusted Relay that can see session content.
+
+On a private network, Agent contacts Server on every start before connecting to the assigned Relay. Pairing, observations and standby work locally. Forwarding private sessions through Agent remains in development. The Mini Program still needs platform testing.
 
 ## Projects
 
-We are planning seven applications and one shared Rust library project, DN7 Core, for the first release.
-
-| Project | Planned scope |
+| Project | Current work |
 | --- | --- |
-| [DN7-Website](https://github.com/Digital-Network-7/DN7-Website) | Discover DN7, compare personal plans, and find the right client. |
-| [DN7-WebApp](https://github.com/Digital-Network-7/DN7-WebApp) | Open SSH terminals, manage files over SFTP, and monitor devices in a browser. |
-| [DN7-MiniApp](https://github.com/Digital-Network-7/DN7-MiniApp) | Check a host and run saved SSH commands from a phone in WeChat. |
-| [DN7-Server](https://github.com/Digital-Network-7/DN7-Server) | Manage accounts, devices, and subscriptions. Authorize sessions and assign relays. |
-| [DN7-Relay](https://github.com/Digital-Network-7/DN7-Relay) | Carry SSH sessions, SFTP transfers, and live metrics between clients and hosts. |
-| [DN7-Agent](https://github.com/Digital-Network-7/DN7-Agent) | Connect Linux devices on private networks and report their health between sessions. |
-| [DN7-Admin](https://github.com/Digital-Network-7/DN7-Admin) | Give DN7 operators a console for accounts, billing, relay health, and audit logs. |
-| [DN7-Core](https://github.com/Digital-Network-7/DN7-Core) | Share Rust protocol definitions, data types, and transport code across Server, Relay, and Agent. |
-
-## How a connection will work
-
-1. Choose a saved device and an SSH identity in the web app or mini program.
-2. DN7 Server checks access and assigns a relay. The client connects directly to that relay.
-3. For a public host, DN7 Relay connects to its SSH service. For a private device, DN7 Agent opens an outbound tunnel to the relay and forwards the session to the local SSH service.
-
-An agent can report device health even when no SSH session is open. You still need to authenticate with the device’s SSH service after pairing.
+| [DN7-WebApp](https://github.com/Digital-Network-7/DN7-WebApp) | Manage devices and browser logins. Open SSH tabs, review host keys, use snippets and transfer files. |
+| [DN7-Server](https://github.com/Digital-Network-7/DN7-Server) | Manage accounts, inventory, access decisions, Relay assignments, personal plans and usage. |
+| [DN7-Relay](https://github.com/Digital-Network-7/DN7-Relay) | Connect authorized terminals and transfer jobs to OpenSSH. Enforce limits, settle usage and close revoked sessions. |
+| [DN7-Agent](https://github.com/Digital-Network-7/DN7-Agent) | Pair an installation, report device observations and wait at the Relay assigned by Server. |
+| [DN7-MiniApp](https://github.com/Digital-Network-7/DN7-MiniApp) | Develop the mobile device list, terminal and file tools. Node tests exercise the client logic against local services. |
+| [DN7-Admin](https://github.com/Digital-Network-7/DN7-Admin) | Review accounts, operator roles, node budgets and audit events in a separate console. |
+| [DN7-Website](https://github.com/Digital-Network-7/DN7-Website) | Explore the product and compare proposed personal plans on a static site. |
+| [DN7-Core](https://github.com/Digital-Network-7/DN7-Core) | Keep the Rust and TypeScript implementations in sync with shared protocol tests and examples. |
 
 ## Get involved
 
-Open an issue in the relevant repository and describe what you want to do and where you need help. Please keep passwords, private keys, and other credentials out of public discussions.
+Open an issue in the relevant repository with your use case, steps to reproduce and expected behavior. Keep account details, keys, access tokens and terminal transcripts private.

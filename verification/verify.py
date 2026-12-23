@@ -1,0 +1,343 @@
+"""Check a DN7 stack lock, or build and exercise it using local Git objects."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = Path(__file__).resolve().parent
+NAMES = ("Core", "Server", "Relay", "Agent", "WebApp", "Admin", "Website", "MiniApp")
+TAG = "refs/tags/v0.1.0-rc.1"
+SCHEMA_13 = "8c42d28360550d08948603475c96fc9c438df26e9bc11a479765be1904269a38"
+BASE = "646b66636c5830730f5f8c85bf37d4353b3d3d95e4492fb0bf526b93d5f6f147"
+UPSTREAM = "https://github.com/Digital-Network-7/DN7-Core.git"
+
+
+class Failure(Exception):
+    """A safe diagnostic containing no captured child output."""
+
+
+def unique(pairs):
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise Failure("duplicate lock entry")
+        fields[key] = value
+    return fields
+
+
+def read_lock(path):
+    try:
+        pins = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
+    except (ValueError, OSError) as exc:
+        raise Failure("cannot read stack.json") from exc
+    if not isinstance(pins, dict) or set(pins) != {"DN7-" + name for name in NAMES}:
+        raise Failure("expected exactly eight DN7 repositories")
+    for value in pins.values():
+        if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value):
+            raise Failure("expected a full lowercase SHA-256 Git commit ID")
+    return {name: pins["DN7-" + name] for name in NAMES}
+
+
+def environment():
+    keep = ("PATH", "HOME", "USER", "LANG", "TMPDIR", "RUSTUP_HOME", "CARGO_HOME",
+            "PLAYWRIGHT_BROWSERS_PATH", "DN7_NSS_CERTUTIL", "DISPLAY", "XDG_RUNTIME_DIR")
+    env = {k: os.environ[k] for k in keep if k in os.environ}
+    env.update(
+        CI="true", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+        GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1", GIT_NO_LAZY_FETCH="1",
+        GIT_ALLOW_PROTOCOL="file", GIT_OPTIONAL_LOCKS="0", GIT_ATTR_NOSYSTEM="1",
+        CARGO_NET_OFFLINE="true", CARGO_INCREMENTAL="0", CARGO_BUILD_JOBS="4",
+        CARGO_PROFILE_DEV_DEBUG="0", CARGO_PROFILE_TEST_DEBUG="0",
+        NPM_CONFIG_OFFLINE="true", NPM_CONFIG_USERCONFIG=os.devnull,
+        NPM_CONFIG_AUDIT="false", NPM_CONFIG_FUND="false", NPM_CONFIG_LOGS_MAX="0",
+        NPM_CONFIG_UPDATE_NOTIFIER="false",
+        PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1",
+    )
+    return env
+
+
+def invoke(label, cwd, env, *args, capture=False, seconds=900):
+    # The fixtures use disposable passwords, SSH identities and cookies. Keep
+    # both output streams out of public logs, including on failed assertions.
+    start = time.monotonic()
+    if not capture:
+        print("Running", label, flush=True)
+    try:
+        child = subprocess.Popen(
+            args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, start_new_session=True,
+        )
+    except OSError as exc:
+        raise Failure(label + " could not start") from exc
+    try:
+        raw, _ = child.communicate(timeout=seconds)
+    except BaseException as exc:
+        stop_group(child)
+        if isinstance(exc, subprocess.TimeoutExpired):
+            raise Failure(label + " timed out") from exc
+        raise
+    if child.returncode:
+        stop_group(child)
+        raise Failure(f"{label} failed (exit {child.returncode})")
+    if not group_exited(child, 0.2):
+        stop_group(child)
+        raise Failure(label + " left a process running")
+    if capture:
+        return raw.rstrip(b"\n")
+    print(f"Passed  {label} ({time.monotonic() - start:.1f}s)", flush=True)
+
+
+def group_exited(child, seconds):
+    deadline = time.monotonic() + seconds
+    while True:
+        child.poll()  # Reap a dead leader before checking the entire group.
+        try:
+            os.killpg(child.pid, 0)
+        except ProcessLookupError:
+            return True
+        except PermissionError:
+            # A terminating group can still exist but have no signalable
+            # member. Do not report success until the group disappears.
+            pass
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.025)
+
+
+def stop_group(child):
+    # The leader may already have exited while a fixture still owns a port.
+    for sig, grace in ((signal.SIGTERM, 4), (signal.SIGKILL, 1)):
+        try:
+            os.killpg(child.pid, sig)
+        except ProcessLookupError:
+            break
+        if group_exited(child, grace):
+            break
+    try:
+        child.wait(timeout=1)
+    except subprocess.TimeoutExpired as exc:
+        raise Failure("test process did not stop") from exc
+
+
+def git(cwd, env, *args):
+    return invoke(cwd.name + " / git " + args[0], cwd, env, "git", *args,
+                  capture=True, seconds=90)
+
+
+def preflight(sources, pins, env):
+    repos = {}
+    for name, sha in pins.items():
+        repo = sources / ("DN7-" + name)
+        if not (repo / ".git").exists():
+            raise Failure("missing clone for DN7-" + name)
+        if git(repo, env, "rev-parse", "--verify", sha + "^{commit}") != sha.encode():
+            raise Failure(name + " commit does not match")
+        repos[name] = repo.resolve()
+        print("Found  ", name, sha[:12], flush=True)
+    if len(set(repos.values())) != len(repos):
+        raise Failure("repository paths overlap")
+    core = repos["Core"]
+    git(core, env, "rev-parse", "--verify", TAG + "^{tag}")
+    if git(core, env, "rev-parse", "--verify", TAG + "^{commit}") != BASE.encode():
+        raise Failure("Core terminal tag moved")
+    git(core, env, "merge-base", "--is-ancestor", BASE, pins["Core"])
+    git(repos["Server"], env, "merge-base", "--is-ancestor", SCHEMA_13, pins["Server"])
+    return repos
+
+
+def checkout(root, name, source, sha, env):
+    dest = root / ("DN7-" + name)
+    dest.mkdir()
+    git(dest, env, "init", "--quiet", "--initial-branch=verify", "--object-format=sha256")
+    refs = [sha + ":refs/heads/main"]
+    if name == "Core":
+        refs.append(TAG + ":" + TAG)
+    git(dest, env, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
+        source.as_uri(), *refs)
+    if git(dest, env, "rev-parse", "--verify", "refs/heads/main") != sha.encode():
+        raise Failure(name + " checkout differs from the lock")
+    entries = git(dest, env, "ls-tree", "-rz", sha).split(b"\0")
+    if any(row and not row.startswith((b"100644 blob ", b"100755 blob ")) for row in entries):
+        raise Failure(name + " contains links or submodules")
+    git(dest, env, "checkout", "--quiet", "--detach", sha)
+    if git(dest, env, "status", "--porcelain", "--ignored"):
+        raise Failure(name + " unexpected checkout contents")
+    return dest
+
+
+def materialize(root, repos, pins, env):
+    # Each source is read through a file URL. No checkout, index, .deps or
+    # local branch in a developer clone is modified, even when HEAD differs.
+    trees = {}
+    for name, sha in pins.items():
+        trees[name] = checkout(root, name, repos[name], sha, env)
+    trees["Server-13"] = checkout(root, "Server-13", repos["Server"], SCHEMA_13, env)
+
+    # Reuse each project's original core.sh checks. Only this fixture's
+    # verified history is visible through the configured upstream URL.
+    local = dict(env, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="url." + trees["Core"].as_uri()
+                 + ".insteadOf", GIT_CONFIG_VALUE_0=UPSTREAM)
+    for name in ("Server", "Server-13", "Relay", "Agent"):
+        invoke(name + " / locked Core", trees[name], local, "sh", "scripts/core.sh", "prepare")
+    return trees
+
+
+def prepare(root, env):
+    home = Path.home()
+    private = root / "home"
+    private.mkdir()
+    tmp = root / "tmp"
+    tmp.mkdir()
+    # Use existing toolchains and caches, with a private home and build output.
+    cache = home / ("Library/Caches/ms-playwright" if sys.platform == "darwin"
+                    else ".cache/ms-playwright")
+    return dict(
+        env, HOME=str(private), TMPDIR=str(tmp), CARGO_TARGET_DIR=str(root / "target"),
+        CARGO_HOME=env.get("CARGO_HOME", str(home / ".cargo")),
+        RUSTUP_HOME=env.get("RUSTUP_HOME", str(home / ".rustup")),
+        NPM_CONFIG_CACHE=os.environ.get("NPM_CONFIG_CACHE", str(home / ".npm")),
+        PLAYWRIGHT_BROWSERS_PATH=env.get("PLAYWRIGHT_BROWSERS_PATH", str(cache)),
+    )
+
+
+def dependencies(trees, env):
+    specs = (("Core", "contracts/v1"), ("Relay", "tools/lab/load"),
+             ("WebApp", ""), ("Admin", ""), ("Website", ""), ("MiniApp", ""))
+    for name, path in specs:
+        invoke(name + " / locked npm dependencies", trees[name] / path, env,
+               "npm", "ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund")
+
+
+def rust(trees, env):
+    core = trees["Core"]
+    invoke("Core / all features", core, env, "cargo", "test", "--workspace",
+           "--all-features", "--frozen")
+    for part in ("", "agent/", "transfer/", "route/", "metering/", "host-keys/"):
+        script = f"contracts/{part}v1/test-interop.sh"
+        options = [] if part else ["--schema"]
+        invoke("Core / " + script, core, env, "sh", script, *options)
+
+    builds = {
+        "Server": ("--bin", "dn7-server", "--example", "admin_budget"),
+        "Relay": ("--workspace", "--bins"),
+        "Agent": ("-p", "dn7-agent-local", "--bins", "--examples"),
+    }
+    for name, args in builds.items():
+        invoke(name + " / tests", trees[name], env, "cargo", "test", "--workspace", "--frozen")
+        invoke(name + " / build", trees[name], env, "cargo", "build", "--frozen", *args)
+    invoke("Agent / consecutive listeners", trees["Agent"], env,
+           "python3", "-B", "tools/local/lab/test_ports.py")
+    invoke("Relay / measurement checks", trees["Relay"], env,
+           "python3", "-B", "tools/lab/load/test_local.py")
+
+
+def upgrade(trees, env):
+    # Both versions emit dn7-server. Keep the historical build completely
+    # separate so no later integration can pick it up by accident.
+    target = Path(env["CARGO_TARGET_DIR"])
+    older = target.with_name("previous")
+    invoke("Server / schema 13 build", trees["Server-13"], env, "cargo", "build",
+           "--frozen", "--bin", "dn7-server", "--target-dir", older)
+    invoke("Server / stopped backup and migration", trees["Server"], env, "python3",
+           "-B", "scripts/test-upgrade.py", "--previous", older / "debug/dn7-server",
+           "--candidate", target / "debug/dn7-server")
+
+
+def clients(trees, env):
+    for name in ("WebApp", "MiniApp", "Admin", "Website"):
+        for task in ("check", "test"):
+            invoke(name + " / " + task, trees[name], env, "npm", "run", task)
+        # MiniApp builds as part of npm test, WebApp inside ci-browser.sh.
+        if name in ("Admin", "Website"):
+            invoke(name + " / build", trees[name], env, "npm", "run", "build")
+
+
+def integrate(trees, env):
+    debug = Path(env["CARGO_TARGET_DIR"]) / "debug"
+    server = debug / "dn7-server"
+    relay = debug / "dn7-relay"
+    agent = debug / "dn7-agent-local"
+    issuer = debug / "examples/provision"
+    routes = trees["Agent"] / "tools/local/lab"
+    fixture = trees["Relay"] / "tools/lab/integrated.py"
+    for flag in ("--host-keys", "--meter-loss", "--node-budget"):
+        invoke("Relay / " + flag, trees["Relay"], env, "python3", "-B", fixture,
+               "--check", "--files", "--metered", flag, "--server", server, "--bin-dir", debug)
+    invoke("Agent / standby", trees["Agent"], env, "python3", "-B", routes / "routes.py",
+           "--server", server, "--relay", relay, "--agent", agent, "--issuer", issuer)
+
+    mini = trees["MiniApp"]
+    invoke("MiniApp / account and inventory", mini, env, "node", "scripts/test-server.mjs", server)
+    invoke("MiniApp / standby", mini, env, "python3", "-B", "scripts/test-standby.py",
+           routes, server, relay, agent, issuer)
+    for task in ("terminal", "files", "host-keys"):
+        invoke("MiniApp / " + task, mini, env, "node", f"scripts/test-{task}.mjs",
+               fixture, server, debug)
+
+    web = dict(env, DN7_LIVE_SERVER=str(server), DN7_AGENT_BIN_DIR=str(debug),
+               DN7_ROUTE_RELAY=str(relay), DN7_RELAY_BIN_DIR=str(debug),
+               DN7_INTEGRATED_FIXTURE=str(fixture))
+    admin = dict(env, DN7_SERVER_BIN=str(server),
+                 DN7_BUDGET_FIXTURE=str(debug / "examples/admin_budget"))
+    invoke("WebApp / live browser suites", trees["WebApp"], web, "sh", "scripts/ci-browser.sh")
+    suites = (("WebApp", "e2e", env), ("WebApp", "e2e:files", env),
+              ("WebApp", "e2e:agent", web), ("Admin", "e2e", admin), ("Website", "e2e", env))
+    for name, script, settings in suites:
+        for engine in ("chromium", "firefox"):
+            invoke(f"{name} / {script} / {engine}", trees[name],
+                   dict(settings, DN7_BROWSER=engine), "npm", "run", script)
+
+
+def interrupted(signum, frame):
+    raise KeyboardInterrupt
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sources", default=HERE.parents[1], type=Path,
+                        help="directory containing the eight sibling clones")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--check", action="store_true", help="only check commit IDs and historical baselines")
+    mode.add_argument("--run", action="store_true", help="execute trusted code in local test fixtures")
+    args = parser.parse_args()
+    os.umask(0o077)
+    signal.signal(signal.SIGTERM, interrupted)
+    env = environment()
+    pins = read_lock(HERE / "stack.json")
+    repos = preflight(args.sources.resolve(), pins, env)
+    if args.check:
+        print("Source pins verified. No builds or application tests run.")
+        return
+    if os.geteuid() == 0:
+        raise Failure("run fixtures as an unprivileged user")
+    # On macOS, sshd checks every ancestor of the fixture's authorization
+    # file. Keep the OS's per-user temporary directory instead of forcing /tmp.
+    with tempfile.TemporaryDirectory(prefix="dn7-stack-") as temp:
+        root = Path(temp).resolve()
+        env = prepare(root, env)
+        trees = materialize(root, repos, pins, env)
+        dependencies(trees, env)
+        rust(trees, env)
+        upgrade(trees, env)
+        clients(trees, env)
+        integrate(trees, env)
+    print("Passed the pinned, local DN7 stack checks.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Failure as error:
+        sys.exit(str(error))
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except OSError:
+        sys.exit("Cannot access the local test workspace.")

@@ -1,0 +1,170 @@
+"""Local regression checks for the verifier. No application or network required."""
+
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+import verify
+
+
+class Verification(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.env = verify.environment()
+        self.lock = self.root / "stack.json"
+        self.pins = {"DN7-" + name: "a" * 64 for name in verify.NAMES}
+
+    def parse(self, pins):
+        self.lock.write_text(json.dumps(pins), encoding="utf-8")
+        return verify.read_lock(self.lock)
+
+    def test_repository_set_and_order(self):
+        self.assertEqual(tuple(self.parse(dict(reversed(list(self.pins.items()))))), verify.NAMES)
+        with self.assertRaises(verify.Failure):
+            self.parse(dict(self.pins, extra="a" * 64))
+        del self.pins["DN7-Agent"]
+        with self.assertRaises(verify.Failure):
+            self.parse(self.pins)
+
+    def test_duplicate_pin_is_ambiguous_even_when_equal(self):
+        self.lock.write_text('{"DN7-Core":"' + "a" * 64 + '",' + json.dumps(self.pins)[1:])
+        with self.assertRaisesRegex(verify.Failure, "duplicate"):
+            verify.read_lock(self.lock)
+
+    def test_ref_expressions_and_wrong_object_formats(self):
+        for value in ("HEAD", "f" * 40, "F" * 64, "f" * 64 + "\n", None, True, {"ref": "main"}):
+            with self.subTest(value=value), self.assertRaises(verify.Failure):
+                self.parse({**self.pins, "DN7-Agent": value})
+
+    def test_no_parent_git_or_account_configuration(self):
+        denied = ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG_KEY_0", "GIT_SSL_NO_VERIFY",
+                  "SSH_AUTH_SOCK", "NODE_OPTIONS", "DN7_LIVE_SERVER", "DN7_ADMIN_PORT",
+                  "VITE_DN7_RELAY_ALLOWLIST", "GITHUB_TOKEN")
+        with mock.patch.dict(os.environ, dict.fromkeys(denied, "inherited")):
+            env = verify.prepare(self.root, verify.environment())
+        self.assertFalse(set(denied).intersection(env))
+        self.assertEqual(env["GIT_ALLOW_PROTOCOL"], "file")
+        self.assertEqual(Path(env["HOME"]).parent, self.root)
+        self.assertEqual(Path(env["CARGO_TARGET_DIR"]).parent, self.root)
+        self.assertEqual(env["CARGO_NET_OFFLINE"], "true")
+        self.assertEqual(env["NPM_CONFIG_OFFLINE"], "true")
+
+    def test_missing_clone_fails_without_initialization(self):
+        with self.assertRaises(verify.Failure):
+            verify.preflight(self.root, self.parse(self.pins), self.env)
+        self.assertFalse((self.root / "DN7-Core").exists())
+
+    def test_wrong_tag_cannot_pass_as_a_verified_baseline(self):
+        core = self.root / "DN7-Core"
+        core.mkdir()
+        (core / ".git").mkdir()
+        with mock.patch.object(verify, "git", return_value=b"a" * 64):
+            with self.assertRaisesRegex(verify.Failure, "tag moved"), contextlib.redirect_stdout(io.StringIO()):
+                verify.preflight(self.root, {"Core": "a" * 64}, self.env)
+
+    def test_failed_commands_never_echo_raw_output(self):
+        logs = io.StringIO()
+        program = "import sys; print('test-only-value'); sys.exit('test-only-value')"
+        with contextlib.redirect_stdout(logs), contextlib.redirect_stderr(logs):
+            with self.assertRaises(verify.Failure) as failure:
+                verify.invoke("test", self.root, self.env, sys.executable, "-c", program)
+        self.assertNotIn("test-only-value", logs.getvalue() + str(failure.exception))
+        self.assertIn("exit 1", str(failure.exception))
+
+    def test_timeout_is_a_failure(self):
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(verify.Failure, "timed out"):
+            verify.invoke("timeout", self.root, self.env, sys.executable, "-c",
+                          "import time; time.sleep(60)", seconds=0.15)
+
+    def test_verified_checkout_ignores_new_commits_and_dirty_worktrees(self):
+        source = self.root / "older main 测试"
+        source.mkdir()
+
+        def git(*args):
+            return verify.git(source, self.env, *args)
+
+        git("init", "--quiet", "--object-format=sha256")
+        for value in ("A", "B"):
+            (source / "state").write_text(value)
+            git("add", "state")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                "commit", "--quiet", "-m", value)
+        selected = git("rev-parse", "HEAD^").decode()
+        current = git("rev-parse", "HEAD")
+        (source / "state").write_text("staged")
+        git("add", "state")
+        (source / "state").write_text("local changes")
+        (source / "untracked").write_text("local only")
+        before = git("status", "--porcelain")
+        copy = verify.checkout(self.root, "Website", source, selected, self.env)
+        self.assertEqual(verify.git(copy, self.env, "rev-parse", "HEAD").decode(), selected)
+        self.assertEqual((copy / "state").read_text(), "A")
+        self.assertFalse((copy / "untracked").exists())
+        self.assertEqual(git("rev-parse", "HEAD"), current)
+        self.assertEqual(git("status", "--porcelain"), before)
+        self.assertEqual(git("show", ":state"), b"staged")
+        self.assertEqual((source / "state").read_text(), "local changes")
+        self.assertEqual((source / "untracked").read_text(), "local only")
+
+    def test_remaining_child_gets_grace_on_success_failure_and_timeout(self):
+        helper = """
+import signal, time
+from pathlib import Path
+def stopped(*args):
+    time.sleep(0.12)
+    Path("stopped").touch()
+    raise SystemExit(0)
+signal.signal(signal.SIGTERM, stopped)
+Path("ready").touch()
+time.sleep(10)
+"""
+        parent = """
+import subprocess, sys, time
+from pathlib import Path
+subprocess.Popen([sys.executable, '-c', sys.argv[1]])
+while not Path('ready').exists():
+    time.sleep(0.01)
+if sys.argv[2] == 'timeout':
+    time.sleep(10)
+sys.exit(int(sys.argv[2]))
+"""
+        for mode, message in (("0", "left a process"), ("5", "exit 5"), ("timeout", "timed out")):
+            with self.subTest(mode=mode), contextlib.redirect_stdout(io.StringIO()):
+                folder = self.root / mode
+                folder.mkdir()
+                with self.assertRaisesRegex(verify.Failure, message):
+                    verify.invoke("fixture", folder, self.env, sys.executable,
+                                  "-c", parent, helper, mode, seconds=2)
+                self.assertTrue((folder / "stopped").is_file())
+
+    def test_cannot_materialize_a_symlink(self):
+        source = self.root / "source with spaces"
+        source.mkdir()
+
+        def git(*args):
+            return verify.git(source, self.env, *args)
+
+        git("init", "--quiet", "--object-format=sha256")
+        (source / "link").symlink_to("other")
+        git("add", "link")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+            "commit", "--quiet", "-m", "test")
+        sha = git("rev-parse", "HEAD").decode()
+        (source / "untracked").write_text("untouched")
+        with self.assertRaisesRegex(verify.Failure, "links or submodules"):
+            verify.materialize(self.root, {"Agent": source}, {"Agent": sha}, self.env)
+        self.assertFalse((self.root / "DN7-Agent/link").is_symlink())
+        self.assertEqual(git("rev-parse", "HEAD").decode(), sha)
+        self.assertEqual((source / "untracked").read_text(), "untouched")
+
+
+if __name__ == "__main__":
+    unittest.main()

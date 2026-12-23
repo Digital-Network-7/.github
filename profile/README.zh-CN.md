@@ -6,31 +6,31 @@
   <a href="https://github.com/Digital-Network-7">English</a> · <strong>简体中文</strong>
 </p>
 
-**第七网络（DN7）** 正在为个人用户开发 Linux 服务器和设备管理工具。我们希望你在浏览器和微信小程序中共用一份设备列表，既能管理公网服务器，也能访问家里的内网 NAS。
+**第七网络（DN7）** 是面向个人用户的 Linux 服务器和设备管理工具。你可以在浏览器中选择主机、打开 SSH 终端，也可以在同一台主机上用 SFTP 浏览和传输文件。
 
-## 项目导航
-
-首阶段仍在规划中，涵盖七个应用项目和一个 Rust 公共库项目 DN7 Core。
-
-| 项目 | 首阶段计划 |
-| --- | --- |
-| [DN7-Website](https://github.com/Digital-Network-7/DN7-Website/blob/main/README.zh-CN.md) | 了解 DN7、比较个人套餐，选择适合自己的客户端。 |
-| [DN7-WebApp](https://github.com/Digital-Network-7/DN7-WebApp/blob/main/README.zh-CN.md) | 在浏览器中使用 SSH 终端、通过 SFTP 管理文件并查看设备状态。 |
-| [DN7-MiniApp](https://github.com/Digital-Network-7/DN7-MiniApp/blob/main/README.zh-CN.md) | 在微信中快速检查主机状态，执行常用 SSH 指令。 |
-| [DN7-Server](https://github.com/Digital-Network-7/DN7-Server/blob/main/README.zh-CN.md) | 管理账户、设备和订阅，校验会话权限并分配中继节点。 |
-| [DN7-Relay](https://github.com/Digital-Network-7/DN7-Relay/blob/main/README.zh-CN.md) | 在客户端与目标主机之间转发 SSH 会话、SFTP 文件和实时监控数据。 |
-| [DN7-Agent](https://github.com/Digital-Network-7/DN7-Agent/blob/main/README.zh-CN.md) | 帮助内网 Linux 设备接入 DN7，在没有终端会话时也能上报设备状态。 |
-| [DN7-Admin](https://github.com/Digital-Network-7/DN7-Admin/blob/main/README.zh-CN.md) | 为平台运营人员提供账户、账单、节点健康和审计管理界面。 |
-| [DN7-Core](https://github.com/Digital-Network-7/DN7-Core/blob/main/README.zh-CN.md) | 为 Server、Relay 和 Agent 提供共享的 Rust 协议定义、数据类型和传输代码。 |
+**目前处于本地联调阶段。** [按固定版本复现八个项目的测试](https://github.com/Digital-Network-7/.github/blob/main/verification/README.zh-CN.md)，可在本机用临时账户和受限的 OpenSSH 服务验证完整的浏览器流程。仅使用测试数据，暂不接受真实凭据或付款。
 
 ## 连接如何建立
 
-1. 在网页客户端或小程序中选择已保存的设备和 SSH 身份。
-2. DN7 Server 校验访问权限并分配中继节点，客户端直连该节点。
-3. 对于公网主机，DN7 Relay 直接连接目标 SSH 服务。对于内网设备，DN7 Agent 主动与该中继节点建立通道，将会话转发至本机 SSH 服务。
+1. 在工作台选择设备和登录身份。对启用了主机密钥复核的设备，先通过可信渠道核对指纹。
+2. Server 检查权限并分配 Relay。浏览器直接连接获准的 Relay，终端和文件传输分别授权。
+3. Relay 核对目标与主机密钥后，连接预先批准的 SSH 服务。撤回授权会中止相关操作。DN7 采用可信中继架构，Relay 可以接触会话内容。
 
-即使没有打开 SSH 会话，Agent 也可以上报设备状态。设备完成配对后，登录时仍需通过 SSH 认证。
+内网设备上的 Agent 每次启动都先请求 Server，再连接本次分配的 Relay。目前可以配对、上报和待命。经 Agent 转发内网会话仍在开发中，小程序也尚未完成微信环境验证。
+
+## 项目导航
+
+| 项目 | 当前进展 |
+| --- | --- |
+| [DN7-WebApp](https://github.com/Digital-Network-7/DN7-WebApp/blob/main/README.zh-CN.md) | 管理设备与登录会话，复核主机指纹，使用多标签 SSH 终端、快捷指令和文件传输。 |
+| [DN7-Server](https://github.com/Digital-Network-7/DN7-Server/blob/main/README.zh-CN.md) | 管理账户、资产、会话授权、中继分配、个人套餐与用量。 |
+| [DN7-Relay](https://github.com/Digital-Network-7/DN7-Relay/blob/main/README.zh-CN.md) | 为授权的终端与传输任务连接 OpenSSH，执行限速、用量结算和会话撤销。 |
+| [DN7-Agent](https://github.com/Digital-Network-7/DN7-Agent/blob/main/README.zh-CN.md) | 完成安装实例配对，上报设备状态，并连接 Server 指派的 Relay 待命。 |
+| [DN7-MiniApp](https://github.com/Digital-Network-7/DN7-MiniApp/blob/main/README.zh-CN.md) | 开发移动端设备列表、终端和文件工具，通过 Node 对接本地服务验证客户端逻辑。 |
+| [DN7-Admin](https://github.com/Digital-Network-7/DN7-Admin/blob/main/README.zh-CN.md) | 在独立的管理控制台查看账户、运维权限、节点预算和审计事件。 |
+| [DN7-Website](https://github.com/Digital-Network-7/DN7-Website/blob/main/README.zh-CN.md) | 浏览产品介绍，对比规划中的个人套餐。 |
+| [DN7-Core](https://github.com/Digital-Network-7/DN7-Core/blob/main/README.zh-CN.md) | 用共享协议、测试和样例核对 Rust 与 TypeScript 两端的行为。 |
 
 ## 参与讨论
 
-欢迎在相应仓库的 Issues 中描述你的使用场景和希望解决的问题。请勿在公开讨论中粘贴密码、私钥或其他凭据。
+欢迎在相应仓库提交 Issue，说明使用场景、复现步骤和预期结果。请勿附上账户信息、密钥、访问令牌或终端记录。

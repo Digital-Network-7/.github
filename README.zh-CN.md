@@ -4,28 +4,24 @@
 
 [English](README.md) · **简体中文**
 
-# DN7 组织主页
+# DN7 组织主页与跨项目验证
 
-这里维护[第七网络的 GitHub 组织主页](https://github.com/Digital-Network-7)。主页默认使用英文，也可以[阅读简体中文版](profile/README.zh-CN.md)。
-
-## 项目导航
-
-| 项目 | 首阶段计划 |
-| --- | --- |
-| [DN7-Website](https://github.com/Digital-Network-7/DN7-Website/blob/main/README.zh-CN.md) | 了解 DN7、比较个人套餐，选择适合自己的客户端。 |
-| [DN7-WebApp](https://github.com/Digital-Network-7/DN7-WebApp/blob/main/README.zh-CN.md) | 在浏览器中使用 SSH 终端、通过 SFTP 管理文件并查看设备状态。 |
-| [DN7-MiniApp](https://github.com/Digital-Network-7/DN7-MiniApp/blob/main/README.zh-CN.md) | 在微信中快速检查主机状态，执行常用 SSH 指令。 |
-| [DN7-Server](https://github.com/Digital-Network-7/DN7-Server/blob/main/README.zh-CN.md) | 管理账户、设备和订阅，校验会话权限并分配中继节点。 |
-| [DN7-Relay](https://github.com/Digital-Network-7/DN7-Relay/blob/main/README.zh-CN.md) | 在客户端与目标主机之间转发 SSH 会话、SFTP 文件和实时监控数据。 |
-| [DN7-Agent](https://github.com/Digital-Network-7/DN7-Agent/blob/main/README.zh-CN.md) | 帮助内网 Linux 设备接入 DN7，在没有终端会话时也能上报设备状态。 |
-| [DN7-Admin](https://github.com/Digital-Network-7/DN7-Admin/blob/main/README.zh-CN.md) | 为平台运营人员提供账户、账单、节点健康和审计管理界面。 |
-| [DN7-Core](https://github.com/Digital-Network-7/DN7-Core/blob/main/README.zh-CN.md) | 为 Server、Relay 和 Agent 提供共享的 Rust 协议定义、数据类型和传输代码。 |
-
-## 主页文件
+此仓库维护[第七网络组织主页](https://github.com/Digital-Network-7)和[八个项目经过联合验证的版本组合](verification/stack.json)。主页描述本地开发阶段的进展。应用代码放在各自的仓库中。
 
 | 内容 | English | 简体中文 |
 | --- | --- | --- |
-| 组织介绍 | [README.md](profile/README.md) | [README.zh-CN.md](profile/README.zh-CN.md) |
-| 品牌横幅 | [hero.svg](profile/assets/hero.svg) | [hero.zh-CN.svg](profile/assets/hero.zh-CN.svg) |
+| 项目概览 | [Organization profile](profile/README.md) | [组织主页](profile/README.zh-CN.md) |
+| 品牌横幅 | [Digital Network Seven](profile/assets/hero.svg) | [第七网络](profile/assets/hero.zh-CN.svg) |
+| 本地复验 | [Setup and coverage](verification/README.md) | [准备与覆盖范围](verification/README.zh-CN.md) |
 
-各仓库共用[蓝底白色 N 标志](profile/assets/DN7.svg)。调整项目介绍时，请同步更新中英文页面。
+## 核对本地版本
+
+将八个项目克隆到本仓库的同级目录后，在本仓库根目录运行以下命令。
+
+```sh
+python3 -B verification/verify.py --check
+```
+
+命令只读已锁定的 Git 对象和 Core 标签，保留原工作区。执行应用代码前请先阅读[验证说明](verification/README.zh-CN.md)。
+
+更新[组织主页](profile/README.zh-CN.md)时，两种语言的入口和项目范围同步调整。更新版本组合时，填写评审过的完整提交号，执行回归测试，并说明还需要哪些平台或供应商侧验证。
