@@ -1,67 +1,38 @@
-<svg width="1600" height="420" viewBox="0 0 1600 420" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="DN7 Panel Linux host management banner">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1600" y2="420" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#060912"/>
-      <stop offset="0.55" stop-color="#0A1020"/>
-      <stop offset="1" stop-color="#111827"/>
-    </linearGradient>
-    <linearGradient id="dn7" x1="0" y1="0" x2="1600" y2="420" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#22D3EE"/>
-      <stop offset="0.56" stop-color="#3B82F6"/>
-      <stop offset="1" stop-color="#8B5CF6"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1180 190) rotate(133) scale(390 320)">
-      <stop stop-color="#22D3EE" stop-opacity="0.34"/>
-      <stop offset="0.5" stop-color="#3B82F6" stop-opacity="0.18"/>
-      <stop offset="1" stop-color="#8B5CF6" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-
-  <rect width="1600" height="420" rx="20" fill="url(#bg)"/>
-  <rect width="1600" height="420" rx="20" fill="url(#glow)"/>
-
-  <g opacity="0.28" stroke="#5A78B4" stroke-width="1">
-    <path d="M0 70H1600"/>
-    <path d="M0 140H1600"/>
-    <path d="M0 210H1600"/>
-    <path d="M0 280H1600"/>
-    <path d="M0 350H1600"/>
-    <path d="M140 0V420"/>
-    <path d="M280 0V420"/>
-    <path d="M420 0V420"/>
-    <path d="M560 0V420"/>
-    <path d="M700 0V420"/>
-    <path d="M840 0V420"/>
-    <path d="M980 0V420"/>
-    <path d="M1120 0V420"/>
-    <path d="M1260 0V420"/>
-    <path d="M1400 0V420"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="360" viewBox="0 0 1440 360" role="img" aria-labelledby="title">
+  <title id="title">DN7 · Digital Network Seven</title>
+  <rect width="1440" height="360" rx="22" fill="#1530EA"/>
+  <g fill="#FFFFFF">
+    <!-- Original DN7 mark on its 1254-unit grid. -->
+    <path transform="translate(18 -11.1) scale(.304)" d="M258.17 294.23 L456.42 293.25 L805.36 538.81 L804.82 293.30
+       L992.32 293.44 L992.05 963.93 L759.80 963.91 L450.90 758.30
+       L450.43 562.02 L849.36 836.15 L849.03 738.56 L396.35 434.72
+       L397.03 963.91 L258.49 963.92 Z"/>
+    <!-- Geometric DN7 wordmark. -->
+    <g transform="translate(371 81)">
+      <path fill-rule="evenodd" d="M0 0H51C94 0 119 24 119 63S94 126 51 126H0ZM30 26V100H50C75 100 88 87 88 63S75 26 50 26Z"/>
+      <path d="M137 126V0H166L223 77V0H253V126H224L167 49V126Z"/>
+      <path d="M270 0H373V24L316 126H282L340 27H270Z"/>
+    </g>
+    <text x="371" y="275" font-family="Helvetica Neue, Arial, sans-serif" font-size="37" font-weight="500" letter-spacing="0.75">Digital Network Seven</text>
   </g>
-
-  <g transform="translate(1098 78)" stroke="url(#dn7)" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <polygon points="142,8 266,80 266,224 142,296 18,224 18,80" opacity="0.55"/>
-    <path d="M142 152L142 8M142 152L266 80M142 152L266 224M142 152L142 296M142 152L18 224M142 152L18 80"/>
+  <defs><clipPath id="frame"><rect width="1440" height="360" rx="22"/></clipPath></defs>
+  <g clip-path="url(#frame)" fill="none" stroke="#FFFFFF" stroke-width="3">
+    <path opacity="0.17" d="M874 63h123q30 0 55 -17l420 -285"/>
+    <path opacity="0.25" d="M907 102h123q30 0 55 -17l420 -285"/>
+    <path opacity="0.4" d="M940 141h123q30 0 55 -17l420 -285"/>
+    <path opacity="1" d="M973 180h123q30 0 55 -17l420 -285"/>
+    <path opacity="0.48" d="M1006 219h123q30 0 55 -17l420 -285"/>
+    <path opacity="0.3" d="M1039 258h123q30 0 55 -17l420 -285"/>
+    <path opacity="0.21" d="M1072 297h123q30 0 55 -17l420 -285"/>
+    <circle cx="973" cy="180" r="22" opacity=".38"/>
   </g>
-  <g transform="translate(1098 78)" fill="url(#dn7)">
-    <circle cx="142" cy="152" r="19"/>
-    <circle cx="142" cy="8" r="12"/>
-    <circle cx="266" cy="80" r="12"/>
-    <circle cx="266" cy="224" r="12"/>
-    <circle cx="142" cy="296" r="12"/>
-    <circle cx="18" cy="224" r="12"/>
-    <circle cx="18" cy="80" r="12"/>
+  <g fill="#FFFFFF">
+    <circle cx="874" cy="63" r="8" opacity="0.55"/>
+    <circle cx="907" cy="102" r="8" opacity="0.66"/>
+    <circle cx="940" cy="141" r="8" opacity="0.85"/>
+    <circle cx="973" cy="180" r="11" opacity="1"/>
+    <circle cx="1006" cy="219" r="8" opacity="0.85"/>
+    <circle cx="1039" cy="258" r="8" opacity="0.66"/>
+    <circle cx="1072" cy="297" r="8" opacity="0.55"/>
   </g>
-
-  <text x="120" y="120" fill="#22D3EE" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" letter-spacing="2">DIGITAL NETWORK 7</text>
-  <text x="120" y="192" fill="#FFFFFF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="82" font-weight="700" letter-spacing="0.6">DN7 Panel</text>
-  <text x="120" y="250" fill="#DDE7F7" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="31" font-weight="500">Static Linux host management console</text>
-
-  <rect x="120" y="288" width="172" height="44" rx="22" fill="#22D3EE" fill-opacity="0.14" stroke="#22D3EE" stroke-opacity="0.38"/>
-  <text x="146" y="318" fill="#FFFFFF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="23" font-weight="600">One binary</text>
-
-  <rect x="312" y="288" width="176" height="44" rx="22" fill="#3B82F6" fill-opacity="0.14" stroke="#3B82F6" stroke-opacity="0.38"/>
-  <text x="338" y="318" fill="#FFFFFF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="23" font-weight="600">On-box</text>
-
-  <rect x="508" y="288" width="188" height="44" rx="22" fill="#8B5CF6" fill-opacity="0.14" stroke="#8B5CF6" stroke-opacity="0.38"/>
-  <text x="534" y="318" fill="#FFFFFF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="23" font-weight="600">Open source</text>
 </svg>

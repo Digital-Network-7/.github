@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="360" viewBox="0 0 1440 360" role="img" aria-labelledby="title">
+  <title id="title">DN7 · 第七网络</title>
+  <rect width="1440" height="360" rx="22" fill="#1530EA"/>
+  <g fill="#FFFFFF">
+    <!-- Original DN7 mark on its 1254-unit grid. -->
+    <path transform="translate(18 -11.1) scale(.304)" d="M258.17 294.23 L456.42 293.25 L805.36 538.81 L804.82 293.30
+       L992.32 293.44 L992.05 963.93 L759.80 963.91 L450.90 758.30
+       L450.43 562.02 L849.36 836.15 L849.03 738.56 L396.35 434.72
+       L397.03 963.91 L258.49 963.92 Z"/>
+    <!-- Geometric DN7 wordmark. -->
+    <g transform="translate(371 81)">
+      <path fill-rule="evenodd" d="M0 0H51C94 0 119 24 119 63S94 126 51 126H0ZM30 26V100H50C75 100 88 87 88 63S75 26 50 26Z"/>
+      <path d="M137 126V0H166L223 77V0H253V126H224L167 49V126Z"/>
+      <path d="M270 0H373V24L316 126H282L340 27H270Z"/>
+    </g>
+    <text x="371" y="275" font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, Helvetica Neue, Arial, sans-serif" font-size="44" font-weight="500" letter-spacing="65">第七网络</text>
+  </g>
+  <defs><clipPath id="frame"><rect width="1440" height="360" rx="22"/></clipPath></defs>
+  <g clip-path="url(#frame)" fill="none" stroke="#FFFFFF" stroke-width="3">
+    <path opacity="0.17" d="M874 63h123q30 0 55 -17l420 -285"/>
+    <path opacity="0.25" d="M907 102h123q30 0 55 -17l420 -285"/>
+    <path opacity="0.4" d="M940 141h123q30 0 55 -17l420 -285"/>
+    <path opacity="1" d="M973 180h123q30 0 55 -17l420 -285"/>
+    <path opacity="0.48" d="M1006 219h123q30 0 55 -17l420 -285"/>
+    <path opacity="0.3" d="M1039 258h123q30 0 55 -17l420 -285"/>
+    <path opacity="0.21" d="M1072 297h123q30 0 55 -17l420 -285"/>
+    <circle cx="973" cy="180" r="22" opacity=".38"/>
+  </g>
+  <g fill="#FFFFFF">
+    <circle cx="874" cy="63" r="8" opacity="0.55"/>
+    <circle cx="907" cy="102" r="8" opacity="0.66"/>
+    <circle cx="940" cy="141" r="8" opacity="0.85"/>
+    <circle cx="973" cy="180" r="11" opacity="1"/>
+    <circle cx="1006" cy="219" r="8" opacity="0.85"/>
+    <circle cx="1039" cy="258" r="8" opacity="0.66"/>
+    <circle cx="1072" cy="297" r="8" opacity="0.55"/>
+  </g>
+</svg>
