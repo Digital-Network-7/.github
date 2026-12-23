@@ -13,11 +13,13 @@
 | 项目 | 首阶段计划 |
 | --- | --- |
 | [DN7-Website](https://github.com/Digital-Network-7/DN7-Website/blob/main/README.zh-CN.md) | 了解 DN7、比较个人套餐，选择适合自己的客户端。 |
-| [DN7-WebApp](https://github.com/Digital-Network-7/DN7-WebApp/blob/main/README.zh-CN.md) | 在浏览器中使用 SSH 终端、管理 SFTP 文件并查看服务器状态。 |
+| [DN7-WebApp](https://github.com/Digital-Network-7/DN7-WebApp/blob/main/README.zh-CN.md) | 在浏览器中使用 SSH 终端、通过 SFTP 管理文件并查看设备状态。 |
 | [DN7-MiniApp](https://github.com/Digital-Network-7/DN7-MiniApp/blob/main/README.zh-CN.md) | 在微信中快速检查主机状态，执行常用 SSH 指令。 |
-| [DN7-Server](https://github.com/Digital-Network-7/DN7-Server/blob/main/README.zh-CN.md) | 管理账户、服务器资产和订阅，为客户端分配中继节点。 |
+| [DN7-Server](https://github.com/Digital-Network-7/DN7-Server/blob/main/README.zh-CN.md) | 管理账户、设备和订阅，校验会话权限并分配中继节点。 |
 | [DN7-Relay](https://github.com/Digital-Network-7/DN7-Relay/blob/main/README.zh-CN.md) | 在客户端与目标主机之间转发 SSH 会话、SFTP 文件和实时监控数据。 |
+| [DN7-Agent](https://github.com/Digital-Network-7/DN7-Agent/blob/main/README.zh-CN.md) | 帮助内网 Linux 设备接入 DN7，在没有终端会话时也能上报设备状态。 |
 | [DN7-Admin](https://github.com/Digital-Network-7/DN7-Admin/blob/main/README.zh-CN.md) | 为平台运营人员提供账户、账单、节点健康和审计管理界面。 |
+| [DN7-Core](https://github.com/Digital-Network-7/DN7-Core/blob/main/README.zh-CN.md) | 为 Server、Relay 和 Agent 提供共享的 Rust 协议定义、数据类型和传输代码。 |
 
 ## 主页文件
 

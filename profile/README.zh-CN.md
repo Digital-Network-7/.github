@@ -6,26 +6,30 @@
   <a href="https://github.com/Digital-Network-7">English</a> · <strong>简体中文</strong>
 </p>
 
-**第七网络（DN7）** 正在为个人用户开发一套 Linux 服务器管理工具。我们的目标是让你在电脑浏览器和微信小程序中共用一份服务器列表，随时打开 SSH 终端、传输文件或查看主机状态。
+**第七网络（DN7）** 正在为个人用户开发 Linux 服务器和设备管理工具。我们希望你在浏览器和微信小程序中共用一份设备列表，既能管理公网服务器，也能访问家里的内网 NAS。
 
 ## 项目导航
 
-六个项目目前处于规划阶段。各仓库的 README 介绍了首阶段的功能范围和使用场景。
+首阶段仍在规划中，涵盖七个应用项目和一个 Rust 公共库项目 DN7 Core。
 
 | 项目 | 首阶段计划 |
 | --- | --- |
 | [DN7-Website](https://github.com/Digital-Network-7/DN7-Website/blob/main/README.zh-CN.md) | 了解 DN7、比较个人套餐，选择适合自己的客户端。 |
-| [DN7-WebApp](https://github.com/Digital-Network-7/DN7-WebApp/blob/main/README.zh-CN.md) | 在浏览器中使用 SSH 终端、管理 SFTP 文件并查看服务器状态。 |
+| [DN7-WebApp](https://github.com/Digital-Network-7/DN7-WebApp/blob/main/README.zh-CN.md) | 在浏览器中使用 SSH 终端、通过 SFTP 管理文件并查看设备状态。 |
 | [DN7-MiniApp](https://github.com/Digital-Network-7/DN7-MiniApp/blob/main/README.zh-CN.md) | 在微信中快速检查主机状态，执行常用 SSH 指令。 |
-| [DN7-Server](https://github.com/Digital-Network-7/DN7-Server/blob/main/README.zh-CN.md) | 管理账户、服务器资产和订阅，为客户端分配中继节点。 |
+| [DN7-Server](https://github.com/Digital-Network-7/DN7-Server/blob/main/README.zh-CN.md) | 管理账户、设备和订阅，校验会话权限并分配中继节点。 |
 | [DN7-Relay](https://github.com/Digital-Network-7/DN7-Relay/blob/main/README.zh-CN.md) | 在客户端与目标主机之间转发 SSH 会话、SFTP 文件和实时监控数据。 |
+| [DN7-Agent](https://github.com/Digital-Network-7/DN7-Agent/blob/main/README.zh-CN.md) | 帮助内网 Linux 设备接入 DN7，在没有终端会话时也能上报设备状态。 |
 | [DN7-Admin](https://github.com/Digital-Network-7/DN7-Admin/blob/main/README.zh-CN.md) | 为平台运营人员提供账户、账单、节点健康和审计管理界面。 |
+| [DN7-Core](https://github.com/Digital-Network-7/DN7-Core/blob/main/README.zh-CN.md) | 为 Server、Relay 和 Agent 提供共享的 Rust 协议定义、数据类型和传输代码。 |
 
 ## 连接如何建立
 
-1. 在网页客户端或小程序中选择一台服务器。
-2. DN7 Server 校验访问权限并分配中继节点。
-3. 客户端直连 DN7 Relay，由该节点在客户端与目标主机之间传输 SSH 和 SFTP 数据。
+1. 在网页客户端或小程序中选择已保存的设备和 SSH 身份。
+2. DN7 Server 校验访问权限并分配中继节点，客户端直连该节点。
+3. 对于公网主机，DN7 Relay 直接连接目标 SSH 服务。对于内网设备，DN7 Agent 主动与该中继节点建立通道，将会话转发至本机 SSH 服务。
+
+即使没有打开 SSH 会话，Agent 也可以上报设备状态。设备完成配对后，登录时仍需通过 SSH 认证。
 
 ## 参与讨论
 
