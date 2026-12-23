@@ -79,6 +79,23 @@ class Verification(unittest.TestCase):
         self.assertNotIn("test-only-value", logs.getvalue() + str(failure.exception))
         self.assertIn("exit 1", str(failure.exception))
 
+    def test_previews_use_the_pinned_webapp_and_reject_dirty_assets(self):
+        website = self.root / "website"
+        webapp = self.root / "web app"
+        trees = {"Website": website, "WebApp": webapp}
+        for change in (b"", b" M assets/preview/one.png", b"?? assets/preview/extra.png"):
+            with self.subTest(change=change), mock.patch.object(verify, "invoke") as invoke, \
+                    mock.patch.object(verify, "git", return_value=change) as git:
+                if change:
+                    with self.assertRaisesRegex(verify.Failure, "published assets"):
+                        verify.previews(trees, self.env)
+                else:
+                    verify.previews(trees, self.env)
+                invoke.assert_called_once_with(mock.ANY, website, self.env, "npm", "run",
+                                               "capture", "--", webapp, "--check")
+                git.assert_called_once_with(website, self.env, "status", "--porcelain",
+                                            "--ignored", "--", "assets/preview")
+
     def test_timeout_is_a_failure(self):
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(verify.Failure, "timed out"):
             verify.invoke("timeout", self.root, self.env, sys.executable, "-c",

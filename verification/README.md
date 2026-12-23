@@ -42,7 +42,8 @@ The [runner](verify.py) checks out the pinned objects into new private directori
 | Agent | Two independently paired installations, Server-first assignment, standby renewal, selective revocation and loss of Relay |
 | WebApp | Static checks, unit tests, production builds, live browser suites, two-browser login retirement, terminal tabs, file tools and Agent pairing |
 | MiniApp | Portable Node tests plus account inventory, standby, terminals, SFTP and host key review against temporary services |
-| Admin and Website | Builds, unit checks and Chromium and Firefox scenarios, including operator access and node budget review |
+| Admin | Build, unit checks and Chromium and Firefox scenarios for operator access and node budget review |
+| Website | Build, static checks, Chromium and Firefox scenarios and a dry run of all 16 synthetic product previews against the pinned WebApp. Checks the capture flow and unchanged assets, without requiring pixel equality across machines. |
 
 The runner stops on the first failure. Only stage names, timings and results are printed. Use the failed repository's local instructions in a disposable checkout to diagnose the stage. Never post cookies, terminal transcripts, temporary keys or raw browser traces. An interrupted run can be restarted from the same pins. Long-duration load tests have a [separate procedure](https://github.com/Digital-Network-7/DN7-Relay/tree/main/tools/lab/load).
 

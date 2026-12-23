@@ -295,6 +295,16 @@ def integrate(trees, env):
             invoke(f"{name} / {script} / {engine}", trees[name],
                    dict(settings, DN7_BROWSER=engine), "npm", "run", script)
 
+    previews(trees, env)
+
+
+def previews(trees, env):
+    website = trees["Website"]
+    invoke("Website / WebApp previews", website, env, "npm", "run", "capture", "--",
+           trees["WebApp"], "--check")
+    if git(website, env, "status", "--porcelain", "--ignored", "--", "assets/preview"):
+        raise Failure("Website preview check changed the published assets")
+
 
 def interrupted(signum, frame):
     raise KeyboardInterrupt

@@ -42,7 +42,8 @@ python3 -B verification/verify.py --run
 | Agent | 两个独立配对的安装实例，先请求 Server 再按分配连接，验证待命续租、单独撤销及中继断开 |
 | WebApp | 静态检查、单元测试、生产构建、真实浏览器联调、两端登录撤销、终端标签、文件工具与 Agent 配对 |
 | MiniApp | Node 可移植逻辑及临时服务上的账户资产、待命、终端、SFTP 和主机指纹复核 |
-| Admin 与 Website | 构建与单测，Chromium 和 Firefox 页面场景，包括运维权限和预算复核 |
+| Admin | 构建、单测和 Chromium、Firefox 场景，包括运维权限和预算复核 |
+| Website | 构建、静态检查、双浏览器场景，并用锁定的 WebApp 和合成数据试生成全部 16 张产品预览。验证流程可运行且已有图片内容未改动，不要求不同机器逐像素一致。 |
 
 首个失败会中止验证。输出仅含阶段名、耗时和结果。可按失败项目的本地说明在独立副本定位问题，避免上传 Cookie、终端内容、临时密钥或浏览器原始跟踪记录。中断后可以从相同提交重新开始。长时间负载验证有[单独的测试步骤](https://github.com/Digital-Network-7/DN7-Relay/blob/main/tools/lab/load/README.zh-CN.md)。
 
