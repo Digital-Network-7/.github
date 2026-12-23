@@ -6,24 +6,27 @@
   <a href="https://github.com/Digital-Network-7">English</a> · <strong>简体中文</strong>
 </p>
 
-第七网络（DN7）专注于开发开源的 Linux 服务器管理工具。
+**第七网络（DN7）** 正在为个人用户开发一套 Linux 服务器管理工具。我们的目标是让你在电脑浏览器和微信小程序中共用一份服务器列表，随时打开 SSH 终端、传输文件或查看主机状态。
 
-## [DN7 Panel](https://github.com/Digital-Network-7/DN7-Panel)
+## 项目导航
 
-DN7 Panel 是一个用 Rust 编写的 Web 管理面板。只需在目标主机上运行一个静态链接的可执行文件，就能在浏览器里管理这台服务器。身份验证和管理操作都在本机完成。
+六个项目目前处于规划阶段。各仓库的 README 介绍了首阶段的功能范围和使用场景。
 
-**[快速开始](https://github.com/Digital-Network-7/DN7-Panel/blob/main/docs/README.zh-CN.md#快速开始)** · [下载最新版本](https://github.com/Digital-Network-7/DN7-Panel/releases/latest) · [查看界面](https://github.com/Digital-Network-7/DN7-Panel/blob/main/docs/README.zh-CN.md#页面截图)
+| 项目 | 首阶段计划 |
+| --- | --- |
+| [DN7-Website](https://github.com/Digital-Network-7/DN7-Website/blob/main/README.zh-CN.md) | 了解 DN7、比较个人套餐，选择适合自己的客户端。 |
+| [DN7-WebApp](https://github.com/Digital-Network-7/DN7-WebApp/blob/main/README.zh-CN.md) | 在浏览器中使用 SSH 终端、管理 SFTP 文件并查看服务器状态。 |
+| [DN7-MiniApp](https://github.com/Digital-Network-7/DN7-MiniApp/blob/main/README.zh-CN.md) | 在微信中快速检查主机状态，执行常用 SSH 指令。 |
+| [DN7-Server](https://github.com/Digital-Network-7/DN7-Server/blob/main/README.zh-CN.md) | 管理账户、服务器资产和订阅，为客户端分配中继节点。 |
+| [DN7-Relay](https://github.com/Digital-Network-7/DN7-Relay/blob/main/README.zh-CN.md) | 在客户端与目标主机之间转发 SSH 会话、SFTP 文件和实时监控数据。 |
+| [DN7-Admin](https://github.com/Digital-Network-7/DN7-Admin/blob/main/README.zh-CN.md) | 为平台运营人员提供账户、账单、节点健康和审计管理界面。 |
 
-### 用一个面板管理主机
+## 连接如何建立
 
-- **排查性能问题**时，对照 CPU、内存和网络流量的历史曲线，查看容器日志，或在浏览器里打开主机和容器终端。
-- **部署网站**时，用内置的容器运行时和反向代理发布应用或静态网站，再配置 HTTPS 和访问规则。
-- **日常运维**中，直接编辑主机和容器内的文件，管理面板账户，通过审计日志追溯操作记录。
+1. 在网页客户端或小程序中选择一台服务器。
+2. DN7 Server 校验访问权限并分配中继节点。
+3. 客户端直连 DN7 Relay，由该节点在客户端与目标主机之间传输 SSH 和 SFTP 数据。
 
-选择适合 Linux 主机的 `x86_64` 或 `arm64` 版本。首次运行时，按照向导配置访问地址和管理员账户。部署前请阅读[安全模型](https://github.com/Digital-Network-7/DN7-Panel/blob/main/docs/README.zh-CN.md#安全模型)。
+## 参与讨论
 
-### 参与开发
-
-遇到问题时，请在 [Issues](https://github.com/Digital-Network-7/DN7-Panel/issues) 中附上面板版本、Linux 发行版和复现步骤。准备贡献代码时，可以先阅读[架构说明](https://github.com/Digital-Network-7/DN7-Panel/blob/main/ARCHITECTURE.md)，再提交包含测试结果的 [Pull Request](https://github.com/Digital-Network-7/DN7-Panel/pulls)。
-
-DN7 Panel 采用 [AGPL-3.0-only](https://github.com/Digital-Network-7/DN7-Panel/blob/main/LICENSE) 许可证。
+欢迎在相应仓库的 Issues 中描述你的使用场景和希望解决的问题。请勿在公开讨论中粘贴密码、私钥或其他凭据。

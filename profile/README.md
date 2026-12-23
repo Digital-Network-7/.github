@@ -6,24 +6,27 @@
   <strong>English</strong> · <a href="https://github.com/Digital-Network-7/.github/blob/main/profile/README.zh-CN.md">简体中文</a>
 </p>
 
-**Digital Network Seven (DN7)** builds open-source tools for people who manage their own Linux servers.
+**Digital Network Seven (DN7)** is building tools for people who manage their own Linux servers. Our goal is to let you use the same saved hosts in a browser and the WeChat Mini Program to open SSH sessions, transfer files, and check server health.
 
-## [DN7 Panel](https://github.com/Digital-Network-7/DN7-Panel)
+## Projects
 
-DN7 Panel is a web console that runs on the Linux host it manages. A single static Rust binary serves the interface, authenticates users, and runs commands locally. You can manage a server without setting up a separate control plane.
+All six projects are in the planning stage. Each README outlines the first release and describes a typical use case.
 
-**[Quick start](https://github.com/Digital-Network-7/DN7-Panel/blob/main/README.md#quick-start)** · [Download the latest release](https://github.com/Digital-Network-7/DN7-Panel/releases/latest) · [See the console](https://github.com/Digital-Network-7/DN7-Panel/blob/main/README.md#screenshots)
+| Project | Planned scope |
+| --- | --- |
+| [DN7-Website](https://github.com/Digital-Network-7/DN7-Website) | Discover DN7, compare personal plans, and find the right client. |
+| [DN7-WebApp](https://github.com/Digital-Network-7/DN7-WebApp) | Manage servers from a browser with SSH terminals, SFTP, and monitoring. |
+| [DN7-MiniApp](https://github.com/Digital-Network-7/DN7-MiniApp) | Check a host and run saved SSH commands from a phone in WeChat. |
+| [DN7-Server](https://github.com/Digital-Network-7/DN7-Server) | Manage accounts, server inventory, subscriptions, and relay assignments. |
+| [DN7-Relay](https://github.com/Digital-Network-7/DN7-Relay) | Carry SSH sessions, SFTP transfers, and live metrics between clients and hosts. |
+| [DN7-Admin](https://github.com/Digital-Network-7/DN7-Admin) | Give DN7 operators a console for accounts, billing, relay health, and audit logs. |
 
-### Manage a host from your browser
+## How a connection will work
 
-- **Investigate slowdowns.** Compare CPU, memory, and network history, inspect container logs, or open a terminal on the host or inside a container.
-- **Publish a site.** Use the built-in container runtime and reverse proxy to serve an app or a static site, then configure HTTPS and access rules.
-- **Manage files and access.** Edit files on the host and inside containers, manage panel accounts, and search the audit log.
+1. Choose a saved host in the web app or mini program.
+2. DN7 Server checks access and assigns a relay.
+3. The client connects directly to DN7 Relay, which carries SSH and SFTP traffic to and from the host.
 
-Choose the Linux build for your host (`x86_64` or `arm64`). Run it on the host and follow the setup wizard to configure the console address and admin account. Review the [security model](https://github.com/Digital-Network-7/DN7-Panel/blob/main/README.md#security-model) before deploying.
+## Get involved
 
-### Contribute
-
-[Report a bug](https://github.com/Digital-Network-7/DN7-Panel/issues) with your panel version, Linux distribution, and steps to reproduce it. For code changes, start with the [architecture guide](https://github.com/Digital-Network-7/DN7-Panel/blob/main/ARCHITECTURE.md) and include test results in your [pull request](https://github.com/Digital-Network-7/DN7-Panel/pulls).
-
-DN7 Panel is licensed under [AGPL-3.0-only](https://github.com/Digital-Network-7/DN7-Panel/blob/main/LICENSE).
+Open an issue in the relevant repository and describe what you want to do and where you need help. Please keep passwords, private keys, and other credentials out of public discussions.
