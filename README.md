@@ -6,7 +6,7 @@
 
 # DN7 organization profile and integration checks
 
-This repository maintains the [Digital Network Seven profile](https://github.com/Digital-Network-7) and a [tested combination of the eight DN7 projects](verification/stack.json). The profile describes the local development stage. All application code lives in the individual repositories.
+The [Digital Network Seven profile](https://github.com/Digital-Network-7) describes all nine projects. The [integration manifest](verification/stack.json) pins tested revisions of eight of them. [DN7-Mail](https://github.com/Digital-Network-7/DN7-Mail) is still in design and is outside the current verification scope.
 
 | Resource | English | 简体中文 |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ This repository maintains the [Digital Network Seven profile](https://github.com
 
 ## Check local revisions
 
-With the eight project clones next to this repository, run the following from here.
+Clone the eight projects listed in the manifest alongside this repository. From the root of this repository, run the following command.
 
 ```sh
 python3 -B verification/verify.py --check

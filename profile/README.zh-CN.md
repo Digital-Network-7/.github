@@ -8,7 +8,7 @@
 
 **第七网络（DN7）** 是面向个人用户的 Linux 服务器和设备管理工具。你可以在浏览器中选择主机、打开 SSH 终端，也可以在同一台主机上用 SFTP 浏览和传输文件。
 
-**目前处于本地联调阶段。** [按固定版本复现八个项目的测试](https://github.com/Digital-Network-7/.github/blob/main/verification/README.zh-CN.md)，可在本机用临时账户和受限的 OpenSSH 服务验证完整的浏览器流程。仅使用测试数据，暂不接受真实凭据或付款。
+**本地联调。** 九个项目中已有八个纳入联合验证，DN7 Mail 仍在设计中。[按固定版本复现测试](https://github.com/Digital-Network-7/.github/blob/main/verification/README.zh-CN.md)，可在本机用临时账户和受限的 OpenSSH 服务验证完整的浏览器流程。仅使用测试数据，暂不接受真实凭据或付款。
 
 ## 连接如何建立
 
@@ -24,6 +24,7 @@
 | --- | --- |
 | [DN7-WebApp](https://github.com/Digital-Network-7/DN7-WebApp/blob/main/README.zh-CN.md) | 管理设备与登录会话，复核主机指纹，使用多标签 SSH 终端、快捷指令和文件传输。 |
 | [DN7-Server](https://github.com/Digital-Network-7/DN7-Server/blob/main/README.zh-CN.md) | 管理账户、资产、会话授权、中继分配、个人套餐与用量。 |
+| [DN7-Mail](https://github.com/Digital-Network-7/DN7-Mail/blob/main/README.zh-CN.md) | **规划中。** 在 Web App 内使用个人 `@dn7.cn` 收件箱接收、搜索和整理邮件。 |
 | [DN7-Relay](https://github.com/Digital-Network-7/DN7-Relay/blob/main/README.zh-CN.md) | 为授权的终端与传输任务连接 OpenSSH，执行限速、用量结算和会话撤销。 |
 | [DN7-Agent](https://github.com/Digital-Network-7/DN7-Agent/blob/main/README.zh-CN.md) | 完成安装实例配对，上报设备状态，并连接 Server 指派的 Relay 待命。 |
 | [DN7-MiniApp](https://github.com/Digital-Network-7/DN7-MiniApp/blob/main/README.zh-CN.md) | 开发移动端设备列表、终端和文件工具，通过 Node 对接本地服务验证客户端逻辑。 |
@@ -33,4 +34,4 @@
 
 ## 参与讨论
 
-欢迎在相应仓库提交 Issue，说明使用场景、复现步骤和预期结果。请勿附上账户信息、密钥、访问令牌或终端记录。
+欢迎在相应仓库提交 Issue，说明使用场景、复现步骤和预期结果。请勿附上账户信息、密钥、访问令牌、终端记录或邮件内容。

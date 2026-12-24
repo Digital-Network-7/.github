@@ -6,7 +6,7 @@
 
 # DN7 组织主页与跨项目验证
 
-此仓库维护[第七网络组织主页](https://github.com/Digital-Network-7)和[八个项目经过联合验证的版本组合](verification/stack.json)。主页描述本地开发阶段的进展。应用代码放在各自的仓库中。
+[第七网络组织主页](https://github.com/Digital-Network-7)介绍九个项目及各自的开发进度。[联合验证清单](verification/stack.json)锁定了其中八个项目的已测试版本。[DN7-Mail](https://github.com/Digital-Network-7/DN7-Mail/blob/main/README.zh-CN.md) 仍在设计中，暂不参与联调。
 
 | 内容 | English | 简体中文 |
 | --- | --- | --- |
@@ -16,7 +16,7 @@
 
 ## 核对本地版本
 
-将八个项目克隆到本仓库的同级目录后，在本仓库根目录运行以下命令。
+将清单中的八个项目克隆到本仓库的同级目录后，在本仓库根目录运行以下命令。
 
 ```sh
 python3 -B verification/verify.py --check
