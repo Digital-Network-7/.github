@@ -220,6 +220,15 @@ def dependencies(trees, env):
 # filtered regression must not silently disappear behind a green process.
 REGRESSIONS = {
     "Backup": (
+        "store::backup::archive::tests::chain::a_legacy_only_prefix_can_transition_to_the_first_sealed_event",
+        "store::backup::archive::tests::chain::indexed_prefix_grows_only_after_local_recovery_then_verified_remote_readback",
+        "store::backup::archive::tests::chain::matching_files_cannot_bridge_a_missing_or_misordered_predecessor",
+        "store::backup::archive::tests::chain::missing_first_middle_tail_or_extra_files_are_never_accepted_as_a_shorter_chain",
+        "store::backup::archive::tests::chain::offline_chain_verifies_exact_scope_without_opening_a_queue_or_publishing_plaintext",
+        "store::backup::archive::tests::chain::wrong_key_damaged_anchor_and_mixed_payloads_cannot_pass_offline_checks",
+        "store::backup::archive::tests::limits::new_batches_split_before_staging_and_never_split_a_sealed_group",
+        "store::backup::worker::chain::tests::index_pages_follow_queue_order_and_verified_gaps_fail_closed",
+        "store::backup::worker::chain::tests::limit_is_applied_to_the_requested_verified_prefix_only",
         "metering::ledger::tests::restore::restored_ledger_preserves_replay_proofs_reservations_and_closed_generations",
         "store::backup::archive::tests::limits::lowering_the_capture_limit_allows_progress_without_reopening_oversized_payloads",
         "store::backup::archive::tests::seals::a_v1_event_archive_still_restores_and_uploads_but_needs_a_fresh_queue_to_continue",
@@ -344,6 +353,20 @@ REGRESSIONS = {
         "pressure::remote_process_exit_stops_input_and_bounds_the_wait_for_channel_close",
     ),
     "Server": (
+        "agent::paired_restart_waits_for_the_last_store_owner",
+        "agent::routes::a_delayed_release_observer_cannot_prolong_writer_pressure",
+        "agent::routes::http_burst_cannot_displace_standby_controls_during_slow_writer_pressure",
+        "agent::routes::network::network_notices_and_correlated_receipts_survive_http_writer_pressure",
+        "store::tests::background::clock_busy_writer_never_turns_a_fence_into_a_clock_restart",
+        "store::tests::background::control_retries_only_while_acquiring_the_initial_writer",
+        "store::tests::background::immediate_writer_pressure_is_shared_across_clones_and_released_on_dequeue",
+        "store::tests::background::operation_errors_and_lost_workers_never_replay_a_job",
+        "store::tests::background::prolonged_pressure_cannot_disable_the_watchdog",
+        "store::tests::background::real_writer_failures_still_fence_controls_without_replaying",
+        "store::tests::background::rejected_immediate_submissions_cannot_leak_capacity_from_the_next_burst",
+        "store::tests::background::saturated_control_waits_in_fifo_order_without_increasing_capacity",
+        "store::tests::background::stopping_or_expiring_a_control_waiter_leaves_no_late_write",
+        "transfer::pressure::http_burst_cannot_displace_concurrent_renewals_during_slow_writer_pressure",
         "admin::clock_and_admission_health_require_the_private_opt_in_and_change_no_old_fields",
         "terminal::admission::malformed_or_missing_initial_status_never_displaces_a_live_generation",
         "terminal::admission::stopping_blocks_new_tickets_and_replacement_but_retains_the_active_lease",
@@ -477,23 +500,53 @@ def rust(trees, env):
         require_regressions(name, result)
         print("Passed ", name, "workspace and required regressions", flush=True)
         invoke(name + " / build", trees[name], env, "cargo", "build", "--frozen", *args)
-    # This optional worker must never replace the normal Server build.
-    # Its own tests use temporary encrypted artifacts and local TLS fixtures.
-    print("Running Server backup regressions", flush=True)
-    evidence = invoke("Server / backup tests", trees["Server"], dict(env, CARGO_TERM_COLOR="never"),
-                      "cargo", "test", "--frozen", "--features", "backup", "--lib", capture=True)
-    require_regressions("Backup", evidence)
-    print("Passed  Server backup regressions", flush=True)
-    invoke("Server / backup worker", trees["Server"], env, "cargo", "build", "--frozen",
-           "--features", "backup", "--bin", "dn7-backup")
-    invoke("Server / live WAL and standalone recovery", trees["Server"], env, "python3", "-B",
-           "scripts/test-backup.py", "--bin-dir", Path(env["CARGO_TARGET_DIR"]) / "debug")
+    backups(trees, env)
     invoke("Agent / static ELF verifier fixtures", trees["Agent"], env,
            "python3", "-B", "scripts/test_linux_elf.py")
     invoke("Agent / consecutive listeners", trees["Agent"], env,
            "python3", "-B", "tools/local/lab/test_ports.py")
     invoke("Relay / measurement checks", trees["Relay"], env,
            "python3", "-B", "tools/lab/load/test_local.py")
+
+
+# The rehearsal uses synthetic inputs and emits fixed, non-sensitive completion
+# markers. A zero exit status alone cannot prove that every phase ran.
+RECOVERY_MARKERS = (
+    b"Passed live WAL capture, independent workers and scheduled deduplication.",
+    b"Passed offline diagnostics, wrong key, corruption and destination guards.",
+    b"Passed isolated restarts, two restoration points, account boundaries and inventory.",
+    b"Passed independent read-only pair recovery with unavailable database and queue.",
+    b"Passed read-only retention scan on a closed restored metering ledger.",
+    b"Passed separate index, three metering batches and missing-tail detection.",
+)
+
+
+def require_recovery(output):
+    lines = output.splitlines()
+    if any(lines.count(marker) != 1 for marker in RECOVERY_MARKERS):
+        raise Failure("incomplete or duplicated Server recovery evidence")
+
+
+def backups(trees, env):
+    server = trees["Server"]
+    invoke("Server / retention report fixtures", server, env, "python3", "-B",
+           "scripts/test-metering-retention.py")
+    # Run the Python reader against a real restored Rust ledger as well.
+    settings = dict(env, CARGO_TERM_COLOR="never", DN7_TEST_RETENTION_REPORT="1")
+    print("Running Server backup regressions", flush=True)
+    evidence = invoke("Server / backup tests", server, settings, "cargo", "test", "--frozen",
+                      "--features", "backup", "--lib", capture=True)
+    require_regressions("Backup", evidence)
+    print("Passed  Server backup regressions", flush=True)
+    # The optional worker must never replace the normal Server binary.
+    invoke("Server / backup worker", server, env, "cargo", "build", "--frozen",
+           "--features", "backup", "--bin", "dn7-backup")
+    print("Running Server live WAL, offline recovery and metering chain", flush=True)
+    report = invoke("Server / live WAL and standalone recovery", server, env, "python3", "-B",
+                    "scripts/test-backup.py", "--bin-dir", Path(env["CARGO_TARGET_DIR"]) / "debug",
+                    capture=True)
+    require_recovery(report)
+    print("Passed  Server live WAL, offline recovery and metering chain", flush=True)
 
 
 def upgrade(trees, env):

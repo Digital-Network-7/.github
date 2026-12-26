@@ -68,6 +68,38 @@ class Verification(unittest.TestCase):
             with self.assertRaises(verify.Failure):
                 verify.require_regressions(name, "\n".join(lines[1:]).encode())
 
+    def test_recovery_requires_the_complete_read_only_rehearsal(self):
+        expected = verify.RECOVERY_MARKERS
+        self.assertEqual(len(expected), 6)
+        for report in (expected[:-1], expected[1:], (*expected, expected[-1]),
+                       (*expected[:-1], b"Passed private-unverified-fixture.")):
+            with self.assertRaises(verify.Failure) as failure:
+                verify.require_recovery(b"\n".join(report))
+            self.assertNotIn("private-unverified-fixture", str(failure.exception))
+        verify.require_recovery(b"\n".join(expected) + b"\n")
+
+    def test_backup_runs_the_retention_reader_only_in_its_own_suite(self):
+        trees = {"Server": self.root / "server"}
+        env = dict(self.env, CARGO_TARGET_DIR=str(self.root / "target"))
+
+        def invoke(label, path, settings, *args, **options):
+            if label == "Server / backup tests":
+                self.assertEqual(settings.get("DN7_TEST_RETENTION_REPORT"), "1")
+                self.assertTrue(options["capture"])
+                return b"\n".join(f"test {name} ... ok".encode()
+                                  for name in verify.REGRESSIONS["Backup"])
+            self.assertNotIn("DN7_TEST_RETENTION_REPORT", settings)
+            if "scripts/test-backup.py" in args:
+                self.assertTrue(options["capture"])
+                return b"\n".join(verify.RECOVERY_MARKERS)
+
+        with mock.patch.object(verify, "invoke", side_effect=invoke) as run, \
+                contextlib.redirect_stdout(io.StringIO()):
+            verify.backups(trees, env)
+        for script in ("scripts/test-metering-retention.py", "scripts/test-backup.py"):
+            self.assertEqual(sum(script in call.args for call in run.call_args_list), 1)
+        self.assertNotIn("DN7_TEST_RETENTION_REPORT", env)
+
     def test_joint_cases_are_explicit_and_do_not_inherit_device_access(self):
         trees = {name: self.root / name for name in verify.NAMES}
         env = dict(self.env, CARGO_TARGET_DIR=str(self.root / "target"))
