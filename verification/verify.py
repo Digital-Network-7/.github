@@ -341,8 +341,9 @@ def integrate(trees, env):
 
     mini = trees["MiniApp"]
     invoke("MiniApp / account and inventory", mini, env, "node", "scripts/test-server.mjs", server)
-    invoke("MiniApp / standby", mini, env, "python3", "-B", "scripts/test-standby.py",
-           routes, server, relay, agent, issuer)
+    invoke("MiniApp / verified enrollment", mini, env, "node", "scripts/test-enrollment.mjs", server)
+    invoke("MiniApp / standby and network requests", mini, env, "python3", "-B",
+           "scripts/test-standby.py", routes, server, relay, agent, issuer, "--networks")
     for task in ("terminal", "files", "host-keys"):
         invoke("MiniApp / " + task, mini, env, "node", f"scripts/test-{task}.mjs",
                fixture, server, debug)

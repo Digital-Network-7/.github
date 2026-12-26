@@ -41,8 +41,8 @@ The [runner](verify.py) checks out the pinned objects into new private directori
 | Server and Relay | Required regression cases for database contention, background recovery, history, alert transitions, terminal close and interruption. Schema 13 to 23 backup, upgrade and restore. Local OpenSSH and SFTP, upload and download limits, trust withdrawal, lost metering and budget stops. |
 | Agent | Heartbeat expiry, retry decisions and timer separation. Two paired installations, mixed protocol generations, standby renewal, revocation, disconnection, scheduled handover across two Relays and offline retirement followed by recovery. An independent receiver acknowledges network changes across offline expiry, renewal and revocation. |
 | Shared metrics | The WebApp and MiniApp decoders consume the same HTTP response from a test Server with one missing network direction per device and a fractional usage value. |
-| WebApp | Static checks, unit tests, production builds, live browser suites, two-browser login retirement, terminal tabs, file tools and Agent pairing |
-| MiniApp | Portable Node tests plus account inventory, standby, terminals, SFTP and host key review against temporary services |
+| WebApp | Static checks, unit tests, production builds, live browser suites, two-browser login retirement, terminal tabs, file tools, Agent pairing and network requests including lost reply recovery |
+| MiniApp | Portable Node tests plus verified enrollment, account inventory, standby, network requests and receipts, terminals, SFTP and host key review against temporary services |
 | Admin | Build, unit checks and Chromium and Firefox scenarios for operator access and node budget review |
 | Website | Build, static checks, Chromium and Firefox scenarios and a dry run of all 16 synthetic product previews against the pinned WebApp. Checks the capture flow and unchanged assets, without requiring pixel equality across machines. |
 
