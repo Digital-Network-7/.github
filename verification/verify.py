@@ -225,11 +225,18 @@ REGRESSIONS = {
         "renewal_wakes_the_driver_without_expiring_an_inflight_write",
     ),
     "Relay": (
+        "networks::tests::exact_receipts_follow_application_and_a_conflict_terminates_without_acknowledgement",
+        "networks::tests::disconnected_stalled_or_expired_channels_have_no_lingering_state",
+        "ws::tests::network_handshake_enforces_its_own_smaller_frame_limit",
         "session::tests::final_progress_survives_cancellation_of_the_browser_output_writer",
         "interruption_length_limits_and_changed_file_never_claim_completion",
         "pressure::remote_process_exit_stops_input_and_bounds_the_wait_for_channel_close",
     ),
     "Server": (
+        "networks::tests::carrier::expiry_supersedes_unacknowledged_state_and_reconnect_replays_only_latest",
+        "networks::tests::carrier::transfer_and_retirement_withdraw_only_the_old_carrier_without_reassigning_across_regions",
+        "agent::routes::network::owner_intent_requires_ready_device_and_pinned_receipts_never_grant_membership",
+        "agent::routes::network::network_role_isolated_by_authority_instance_path_partition_and_listener",
         "agent::monitoring::clients_receive_independent_network_rates_and_conservative_live_percentages",
         "agent::monitor::tests::three_high_two_healthy_with_holes_and_threshold_changes",
         "agent::monitor::tests::missing_metrics_offline_recovery_and_retirement_have_distinct_outcomes",
@@ -258,7 +265,7 @@ def rust(trees, env):
            "--all-features", "--frozen")
     invoke("Core / manifest consistency", core, env, "sh", "scripts/test-consumer.sh")
     invoke("Core / transfer size limits", core, env, "sh", "contracts/limits/test-transfer.sh")
-    for part in ("", "agent/", "transfer/", "route/", "metering/", "host-keys/", "placement/"):
+    for part in ("", "agent/", "transfer/", "route/", "metering/", "host-keys/", "placement/", "network/"):
         script = f"contracts/{part}v1/test-interop.sh"
         options = [] if part else ["--schema"]
         invoke("Core / " + script, core, env, "sh", script, *options)
@@ -325,6 +332,7 @@ def integrate(trees, env):
     stack = ("--server", server, "--relay", relay, "--agent", agent, "--issuer", issuer)
     for label, script, flags in (
             ("standby", "routes.py", ()),
+            ("network expiry, receipts and revocation", "network.py", ()),
             ("mixed placement and legacy agents", "routes.py", ("--placement",)),
             ("two-Relay scheduled handover", "handover.py", ()),
             ("missed retirement and later recovery", "handover.py", ("--offline-retirement",))):

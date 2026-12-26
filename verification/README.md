@@ -25,7 +25,7 @@ Use an unprivileged test account on macOS or Linux. Review the pinned code and u
 - Cache npm dependencies with `npm ci --ignore-scripts --no-audit --no-fund` in WebApp, Admin, MiniApp, Website, Core's `contracts/v1` and Relay's `tools/lab/load`. Run this only in disposable preparation directories because npm replaces `node_modules`. If needed set `NPM_CONFIG_CACHE` to an absolute cache directory.
 - Install the matching Playwright Chromium and Firefox builds with their OS libraries. Set `PLAYWRIGHT_BROWSERS_PATH` for a custom browser cache. Firefox also needs Mozilla NSS `certutil` on the path or an absolute `DN7_NSS_CERTUTIL`. Browser profiles and temporary test roots stay separate from your usual profiles and the system trust store.
 
-Complete any downloads before starting. The verifier uses file-only Git transport, offline Cargo and npm caches, and preinstalled browsers. It does not install system packages or enforce OS-level network isolation. Stop other **test** instances first. The suites require exclusive loopback ports including 4174, 5173, 17443, 17445–17447, 18443–18447, 18700, 19090–19093 and 19443, plus ephemeral ports. Never stop an unrelated service to free a port.
+Complete any downloads before starting. The verifier uses file-only Git transport, offline Cargo and npm caches, and preinstalled browsers. It does not install system packages or enforce OS-level network isolation. Stop other **test** instances first. The suites require exclusive loopback ports including 4174, 5173, 17443, 17445–17447, 18443–18448, 18700, 19090–19093 and 19443, plus ephemeral ports. Never stop an unrelated service to free a port.
 
 ## Run the stack
 
@@ -37,9 +37,9 @@ The [runner](verify.py) checks out the pinned objects into new private directori
 
 | Area | What a successful run covers |
 | --- | --- |
-| Core | All-feature tests, consumer manifests, terminal schema, transfer byte limits and seven Rust/TypeScript suites including Placement V1 |
-| Server and Relay | Required regression cases for database contention, background recovery, history, alert transitions, terminal close and interruption. Schema 13 to 22 backup, upgrade and restore. Local OpenSSH and SFTP, upload and download limits, trust withdrawal, lost metering and budget stops. |
-| Agent | Heartbeat expiry, retry decisions and timer separation. Two paired installations, mixed protocol generations, standby renewal, revocation, disconnection, scheduled handover across two Relays and offline retirement followed by recovery. |
+| Core | All-feature tests, consumer manifests, terminal schema, transfer byte limits and eight Rust/TypeScript suites including Placement V1 and Network V1 |
+| Server and Relay | Required regression cases for database contention, background recovery, history, alert transitions, terminal close and interruption. Schema 13 to 23 backup, upgrade and restore. Local OpenSSH and SFTP, upload and download limits, trust withdrawal, lost metering and budget stops. |
+| Agent | Heartbeat expiry, retry decisions and timer separation. Two paired installations, mixed protocol generations, standby renewal, revocation, disconnection, scheduled handover across two Relays and offline retirement followed by recovery. An independent receiver acknowledges network changes across offline expiry, renewal and revocation. |
 | Shared metrics | The WebApp and MiniApp decoders consume the same HTTP response from a test Server with one missing network direction per device and a fractional usage value. |
 | WebApp | Static checks, unit tests, production builds, live browser suites, two-browser login retirement, terminal tabs, file tools and Agent pairing |
 | MiniApp | Portable Node tests plus account inventory, standby, terminals, SFTP and host key review against temporary services |
@@ -50,6 +50,6 @@ The runner stops on the first failure. Only stage names, timings and results are
 
 ## Limits and updates
 
-The SSH service has a fixed test command and disposable credentials. The restore rehearsal uses only generated data. An older snapshot can reinstate earlier access and requires independent reconciliation before any real use. Agent verifies standby only. No private-network session forwarding, physical device or WeChat validation, subscription payments, live provider usage, actual regional capacity or production deployment is exercised. The static site describes proposed plans.
+The SSH service has a fixed test command and disposable credentials. The restore rehearsal uses only generated data. An older snapshot can reinstate earlier access and requires independent reconciliation before any real use. The Agent tests cover standby and network requests. The separate network receiver handles invalidations only. No private-network session forwarding, physical device or WeChat validation, subscription payments, live provider usage, actual regional capacity or production deployment is exercised. The static site describes proposed plans.
 
 To test a proposal, pass `--candidate /absolute/path/to/candidate.json` to both `--check` and `--run` in separate invocations. Neither command rewrites the checked-in manifest. Only copy the exact candidate into `stack.json` after a successful full run. Keep the terminal tag intact. Run the verifier tests, recheck the installed pins and record the host and result. A missing or ignored required regression fails verification. Native Linux sampling needs a Linux host.
