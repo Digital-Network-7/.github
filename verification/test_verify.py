@@ -100,17 +100,38 @@ class Verification(unittest.TestCase):
             self.assertEqual(sum(script in call.args for call in run.call_args_list), 1)
         self.assertNotIn("DN7_TEST_RETENTION_REPORT", env)
 
+    def test_failover_requires_each_checkpoint_once_and_in_order(self):
+        marks = verify.FAILOVER_MARKERS
+        self.assertEqual(len(marks), 4)
+        for report in (marks[1:], marks[:-1], tuple(reversed(marks)), (*marks, marks[-1])):
+            with self.assertRaises(verify.Failure) as caught:
+                verify.require_failover(b"private text\n" + b"\n".join(report))
+            self.assertNotIn("private text", str(caught.exception))
+        verify.require_failover(b"\n".join(marks))
+
+    def test_placement_versions_have_distinct_compatibility_runs(self):
+        trees = {name: self.root / name for name in verify.NAMES}
+        env = dict(self.env, CARGO_TARGET_DIR=str(self.root / "target"))
+        with mock.patch.object(verify, "invoke") as run, mock.patch.object(verify, "backups"), \
+                mock.patch.object(verify, "require_regressions"), contextlib.redirect_stdout(io.StringIO()):
+            verify.rust(trees, env)
+        for version in ("v1", "v2"):
+            script = f"contracts/placement/{version}/test-interop.sh"
+            self.assertEqual(sum(script in call.args for call in run.call_args_list), 1)
+
     def test_joint_cases_are_explicit_and_do_not_inherit_device_access(self):
         trees = {name: self.root / name for name in verify.NAMES}
         env = dict(self.env, CARGO_TARGET_DIR=str(self.root / "target"))
-        with mock.patch.object(verify, "invoke") as run, mock.patch.object(verify, "previews"):
+        with mock.patch.object(verify, "invoke", return_value=b"\n".join(verify.FAILOVER_MARKERS)) as run, \
+                mock.patch.object(verify, "previews"), contextlib.redirect_stdout(io.StringIO()):
             verify.integrate(trees, env)
         commands = [tuple(map(str, call.args[3:])) for call in run.call_args_list]
-        for option in ("--placement", "--offline-retirement", "--limit-check"):
+        for option in ("--placement", "--offline-retirement", "--failover", "--limit-check"):
             self.assertTrue(any(option in args for args in commands))
         self.assertTrue(any("--limit-check" in args and "download" in args for args in commands))
         self.assertTrue(any("monitor.mjs" in Path(arg).name for args in commands for arg in args))
-        self.assertEqual(sum(Path(a).name == "handover.py" for args in commands for a in args), 2)
+        self.assertEqual(sum(Path(a).name == "handover.py" for args in commands for a in args), 3)
+        self.assertFalse(any("--failover" in args and "--offline-retirement" in args for args in commands))
         self.assertTrue(all("DN7_TEST_AGENT_METRICS" not in call.args[2] for call in run.call_args_list))
 
     def test_missing_clone_fails_without_initialization(self):

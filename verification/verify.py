@@ -16,6 +16,7 @@ NAMES = ("Core", "Server", "Relay", "Agent", "WebApp", "Admin", "Website", "Mini
 TAG = "refs/tags/v0.1.0-rc.1"
 SCHEMA_13 = "8c42d28360550d08948603475c96fc9c438df26e9bc11a479765be1904269a38"
 BASE = "646b66636c5830730f5f8c85bf37d4353b3d3d95e4492fb0bf526b93d5f6f147"
+PLACEMENT_1 = "2d01779f8bf4a9b5fdf5caefab937c5265062c0201f015a2fe2486b76b39d257"
 UPSTREAM = "https://github.com/Digital-Network-7/DN7-Core.git"
 
 
@@ -149,6 +150,10 @@ def preflight(sources, pins, env):
     if git(core, env, "rev-parse", "--verify", TAG + "^{commit}") != BASE.encode():
         raise Failure("Core terminal tag moved")
     git(core, env, "merge-base", "--is-ancestor", BASE, pins["Core"])
+    git(core, env, "merge-base", "--is-ancestor", PLACEMENT_1, pins["Core"])
+    git(core, env, "diff", "--quiet", "--no-ext-diff", PLACEMENT_1, pins["Core"], "--",
+        "crates/dn7-protocol/src/placement/v1.rs", "crates/dn7-protocol/src/placement/v1",
+        "contracts/placement/v1")
     git(repos["Server"], env, "merge-base", "--is-ancestor", SCHEMA_13, pins["Server"])
     return repos
 
@@ -220,6 +225,9 @@ def dependencies(trees, env):
 # filtered regression must not silently disappear behind a green process.
 REGRESSIONS = {
     "Backup": (
+        "metering::ledger::tests::restore::incremental::incremental_restore_keeps_every_proof_and_late_correction_in_the_original_period",
+        "store::backup::archive::tests::seals::a_valid_cut_at_a_seal_cannot_replace_the_rest_of_a_crossing_batch",
+        "store::backup::archive::tests::seals::interrupted_publication_rejects_a_discontinuous_seal_before_advancing_the_cursor",
         "store::backup::archive::tests::chain::a_legacy_only_prefix_can_transition_to_the_first_sealed_event",
         "store::backup::archive::tests::chain::indexed_prefix_grows_only_after_local_recovery_then_verified_remote_readback",
         "store::backup::archive::tests::chain::matching_files_cannot_bridge_a_missing_or_misordered_predecessor",
@@ -259,6 +267,23 @@ REGRESSIONS = {
         "store::backup::worker::tests::health::recovery_cleanup_never_clears_a_failed_manual_snapshot",
     ),
     "Agent": (
+        "placement::failover::a_midnight_read_cannot_extend_or_replace_a_proof_even_for_the_same_relay",
+        "placement::failover::an_unapproved_or_elapsed_candidate_never_falls_back_to_the_pinned_current_node",
+        "placement::failover::failover_is_opt_in_and_cannot_accept_a_v1_reply_or_cross_registrations",
+        "placement::failover::immediate_revision_must_publish_the_proved_node_for_either_kind_of_switch",
+        "placement::failover::loss_after_ready_preserves_the_publication_floor_and_allows_a_later_replacement",
+        "placement::failover::loss_during_a_post_ready_query_cannot_make_an_old_revision_current_again",
+        "placement::failover::missing_ready_rereads_the_committed_target_without_replaying_the_old_ticket",
+        "placement::failover::planned_publication_survives_reconnect_and_null_but_a_later_switch_can_supersede_it",
+        "placement::failover::planned_ready_crossing_midnight_consumes_the_old_read_and_checks_publication_once",
+        "placement::failover::ready_crossing_an_earlier_query_preserves_the_slot_and_coalesces_one_fresh_read",
+        "placement::failover::ready_removes_only_the_proof_clock_and_immediately_requires_a_newer_binding",
+        "placement::failover::rejected_proof_triggers_a_new_read_but_never_shortens_server_backoff",
+        "placement::failover::scheduled_handover_invalidates_a_pending_failover_allocation_for_the_same_peer",
+        "placement::failover::transit_counts_towards_proof_and_exact_cutoff_cancels_the_standby_only",
+        "placement::v1_planned_confirmation_keeps_its_existing_schedule_replay_behavior",
+        "tests::routes::expiry::failover_requires_scheduled_placement_and_only_the_root_can_opt_in",
+        "tests::routes::instance::unavailable_failover_candidate_keeps_the_registered_heartbeat_and_never_dials",
         "placement::loss::a_usable_target_requires_a_fresh_read_even_without_a_future_check",
         "placement::loss::expired_backoff_cannot_race_the_read_that_predates_loss",
         "placement::loss::explicit_server_wait_during_a_read_does_not_trigger_a_loss_retry",
@@ -353,6 +378,12 @@ REGRESSIONS = {
         "pressure::remote_process_exit_stops_input_and_bounds_the_wait_for_channel_close",
     ),
     "Server": (
+        "agent::routes::placement::fleet::recovery::each_registered_control_selects_one_placement_reader_without_downgrade",
+        "agent::routes::placement::fleet::recovery::sustained_outage_migrates_only_the_proved_device_and_recovery_cancels_the_other_proof",
+        "routes::registry::tests::recovery::expired_proofs_rotate_only_this_devices_candidates_in_the_same_outage",
+        "routes::registry::tests::recovery::recovery_honors_tighter_retirements_once_while_the_primary_is_offline",
+        "routes::registry::tests::recovery::same_region_recovery_requires_continuous_loss_and_the_exact_approved_controls",
+        "routes::registry::tests::withdrawal_before_first_assignment_sends_only_a_denial_and_keeps_the_link",
         "agent::paired_restart_waits_for_the_last_store_owner",
         "agent::routes::a_delayed_release_observer_cannot_prolong_writer_pressure",
         "agent::routes::http_burst_cannot_displace_standby_controls_during_slow_writer_pressure",
@@ -484,6 +515,7 @@ def rust(trees, env):
         options = [] if part else ["--schema"]
         invoke("Core / " + script, core, env, "sh", script, *options)
 
+    invoke("Core / Placement V2", core, env, "sh", "contracts/placement/v2/test-interop.sh")
     builds = {
         "Server": ("--bin", "dn7-server", "--example", "admin_budget"),
         "Relay": ("--workspace", "--bins"),
@@ -570,6 +602,20 @@ def clients(trees, env):
             invoke(name + " / build", trees[name], env, "npm", "run", "build")
 
 
+FAILOVER_MARKERS = (
+    b"A brief loss of Relay control restored the original standby.",
+    b"After sustained loss, the same registered Agent proved the second standby.",
+    b"The second standby renewed after the preferred Relay recovered.",
+    b"Former Relay loss and Agent restart preserved the confirmed binding.",
+)
+
+
+def require_failover(output):
+    markers = tuple(row for row in output.splitlines() if row in FAILOVER_MARKERS)
+    if markers != FAILOVER_MARKERS:
+        raise Failure("missing, repeated or out-of-order standby recovery evidence")
+
+
 def integrate(trees, env):
     debug = Path(env["CARGO_TARGET_DIR"]) / "debug"
     server = debug / "dn7-server"
@@ -598,6 +644,12 @@ def integrate(trees, env):
             ("missed retirement and later recovery", "handover.py", ("--offline-retirement",))):
         invoke("Agent / " + label, trees["Agent"], env, "python3", "-B", routes / script,
                *stack, *flags)
+
+    print("Running Agent / sustained same-region Relay outage", flush=True)
+    result = invoke("Agent / failover", trees["Agent"], env, "python3", "-B",
+                    routes / "handover.py", *stack, "--failover", capture=True, seconds=260)
+    require_failover(result)
+    print("Passed  Agent / sustained same-region Relay outage", flush=True)
 
     mini = trees["MiniApp"]
     invoke("MiniApp / fragmented terminal output", mini, env, "node",
