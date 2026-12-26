@@ -1,11 +1,11 @@
-// Consume only the temporary two-device responses from the Server integration test.
+// Consume only the temporary monitoring and directory responses from the Server integration test.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const [webRoot, miniRoot, response] = process.argv.slice(2)
+const [webRoot, miniRoot, response, directory] = process.argv.slice(2)
 const requireWeb = createRequire(resolve(webRoot, 'package.json'))
 const requireMini = createRequire(resolve(miniRoot, 'package.json'))
 const { createServer } = await import(pathToFileURL(requireWeb.resolve('vite')))
@@ -18,7 +18,7 @@ const vite = await createServer({
   optimizeDeps: { noDiscovery: true, include: [] },
 })
 try {
-  const { devices } = await vite.ssrLoadModule('/src/agent/wire.ts')
+  const { devices, standbyList, standbyStatus } = await vite.ssrLoadModule('/src/agent/wire.ts')
   const { reportSchema } = await vite.ssrLoadModule('/src/agent/monitor/model.ts')
   const { basisPoints } = await vite.ssrLoadModule('/src/agent/values.ts')
   const data = JSON.parse(await readFile(response, 'utf8'))
@@ -52,6 +52,29 @@ try {
     seen.add(entry.rx === null ? 'send' : 'receive')
   }
   assert.deepEqual(seen, new Set(['receive', 'send']))
+  const pages = JSON.parse(await readFile(directory, 'utf8'))
+  assert.deepEqual(pages.map(page => page.devices.items.length), [128, 128, 1])
+  const { decodeList } = await vite.ssrLoadModule('/src/api/wire.ts')
+  let anchor = ''
+  const ids = new Set()
+  for (const [index, page] of pages.entries()) {
+    const list = decodeList(JSON.stringify(page.devices), devices)
+    const routes = decodeList(JSON.stringify(page.routes), standbyList)
+    const portable = mini.agents(page.devices, anchor)
+    assert.deepEqual(list, portable)
+    assert.deepEqual(routes, page.routes)
+    assert.equal(routes.next_cursor, list.next_cursor)
+    assert.deepEqual(mini.withRoutes(portable.items, page.routes, anchor), list.items)
+    for (const [i, row] of list.items.entries()) {
+      assert.ok(!row.online && row.device_id > anchor)
+      assert.equal(standbyStatus(row, routes), undefined)
+      assert.deepEqual(routes.items[i], { device_id: row.device_id, agent_id: row.agent_id, ready: false })
+      ids.add(row.device_id)
+      anchor = row.device_id
+    }
+    assert.equal(list.next_cursor, index < 2 ? anchor : undefined)
+  }
+  assert.equal(ids.size, 257)
 } finally {
   await vite.close()
 }

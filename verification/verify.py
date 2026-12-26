@@ -235,6 +235,12 @@ REGRESSIONS = {
     "Server": (
         "networks::tests::carrier::expiry_supersedes_unacknowledged_state_and_reconnect_replays_only_latest",
         "networks::tests::carrier::transfer_and_retirement_withdraw_only_the_old_carrier_without_reassigning_across_regions",
+        "agent::registry::tests::expired_pairing_certificate_does_not_hide_a_valid_authenticated_control",
+        "agent::registry::tests::a_valid_enrollment_alone_never_enables_agent_control_or_pairing",
+        "agent::directory::account_inventory_is_independent_of_the_listener_slot_budget",
+        "agent::directory::pages_share_owner_scoped_keysets_and_a_revoked_anchor_can_advance",
+        "agent::directory::suspension_retires_every_page_and_disconnects_the_live_installation",
+        "agent::directory::failed_second_page_of_suspension_never_commits_partial_revocations",
         "agent::routes::network::owner_intent_requires_ready_device_and_pinned_receipts_never_grant_membership",
         "agent::routes::network::network_role_isolated_by_authority_instance_path_partition_and_listener",
         "agent::monitoring::clients_receive_independent_network_rates_and_conservative_live_percentages",
@@ -259,6 +265,10 @@ def monitor_fixture(env):
     return Path(env["CARGO_TARGET_DIR"]).parent / "monitor.json"
 
 
+def directory_fixture(env):
+    return Path(env["CARGO_TARGET_DIR"]).parent / "directory.json"
+
+
 def rust(trees, env):
     core = trees["Core"]
     invoke("Core / all features", core, env, "cargo", "test", "--workspace",
@@ -280,6 +290,7 @@ def rust(trees, env):
         settings = dict(env, CARGO_TERM_COLOR="never")
         if name == "Server":
             settings["DN7_TEST_MONITOR_FIXTURE"] = str(monitor_fixture(env))
+            settings["DN7_TEST_DIRECTORY_FIXTURE"] = str(directory_fixture(env))
         result = invoke(name + " / tests", trees[name], settings, "cargo", "test",
                         "--workspace", "--frozen", capture=True)
         require_regressions(name, result)
@@ -320,8 +331,8 @@ def integrate(trees, env):
     issuer = debug / "examples/provision"
     routes = trees["Agent"] / "tools/local/lab"
     fixture = trees["Relay"] / "tools/lab/integrated.py"
-    invoke("WebApp and MiniApp / shared Server metrics", HERE, env, "node", HERE / "monitor.mjs",
-           trees["WebApp"], trees["MiniApp"], monitor_fixture(env))
+    invoke("WebApp and MiniApp / shared Server metrics and paged directory", HERE, env, "node", HERE / "monitor.mjs",
+           trees["WebApp"], trees["MiniApp"], monitor_fixture(env), directory_fixture(env))
     for mode in ("upload", "download"):
         extra = ("download",) if mode == "download" else ()
         invoke("Relay / exhausted " + mode, trees["Relay"], env, "python3", "-B", fixture,
