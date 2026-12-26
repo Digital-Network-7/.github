@@ -6,7 +6,7 @@
 
 # DN7 organization profile and integration checks
 
-The [Digital Network Seven profile](https://github.com/Digital-Network-7) describes all nine projects. The [integration manifest](verification/stack.json) pins tested revisions of eight of them. [DN7-Mail](https://github.com/Digital-Network-7/DN7-Mail) is still in design and is outside the current verification scope.
+The [Digital Network Seven profile](https://github.com/Digital-Network-7) describes all eight projects. The [integration manifest](verification/stack.json) pins their tested revisions. [DN7 Server](https://github.com/Digital-Network-7/DN7-Server/blob/main/docs/mail.md) owns personal inboxes.
 
 | Resource | English | 简体中文 |
 | --- | --- | --- |

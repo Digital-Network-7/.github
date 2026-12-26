@@ -6,7 +6,7 @@
 
 # DN7 组织主页与跨项目验证
 
-[第七网络组织主页](https://github.com/Digital-Network-7)介绍九个项目及各自的开发进度。[联合验证清单](verification/stack.json)锁定了其中八个项目的已测试版本。[DN7-Mail](https://github.com/Digital-Network-7/DN7-Mail/blob/main/README.zh-CN.md) 仍在设计中，暂不参与联调。
+[第七网络组织主页](https://github.com/Digital-Network-7) 介绍八个项目。[联合验证清单](verification/stack.json) 锁定已测试版本。个人邮箱归入 [DN7-Server](https://github.com/Digital-Network-7/DN7-Server/blob/main/docs/mail.zh-CN.md)。
 
 | 内容 | English | 简体中文 |
 | --- | --- | --- |
