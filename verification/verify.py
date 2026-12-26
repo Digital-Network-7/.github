@@ -250,6 +250,11 @@ REGRESSIONS = {
         "store::backup::worker::tests::health::recovery_cleanup_never_clears_a_failed_manual_snapshot",
     ),
     "Agent": (
+        "placement::loss::a_usable_target_requires_a_fresh_read_even_without_a_future_check",
+        "placement::loss::expired_backoff_cannot_race_the_read_that_predates_loss",
+        "placement::loss::explicit_server_wait_during_a_read_does_not_trigger_a_loss_retry",
+        "placement::loss::loss_cannot_extend_the_original_read_or_bypass_a_null_plan_backoff",
+        "placement::loss::standby_loss_during_midnight_query_requires_one_fresh_read_before_reallocation",
         "placement::instance::a_new_instance_never_relaxes_correlation_or_device_ownership",
         "placement::instance::instance_peer_and_endpoint_changes_only_suspend_the_scheduled_standby",
         "tests::interruption::interrupted_pair_fails_but_stopping_run_succeeds",
@@ -292,6 +297,13 @@ REGRESSIONS = {
         "renewal_wakes_the_driver_without_expiring_an_inflight_write",
     ),
     "Relay": (
+        "control::admission::tests::final_permit_wakes_all_observers_without_invalidating_the_write",
+        "control::admission::tests::first_status_precedes_ping_and_reconnect_rechecks_drain",
+        "control::admission::tests::local_book_drain_and_expiry_wake_without_a_process_signal",
+        "files::authority::tests::publication::ambiguous_checks_and_missing_publication_replies_never_allow_cleanup",
+        "files::authority::tests::publication::explicit_prepublication_refusals_fail_without_sending_a_link",
+        "files::authority::tests::publication::revoked_or_expired_during_cleanup_cannot_unlink_or_report_a_definitive_failure",
+        "files::authority::tests::publication::unverified_ownership_or_remove_refusal_preserves_the_cleanup_record",
         "managed_username_matches_the_inventory_scalar_limit_and_rejects_directional_controls",
         "runtime::accept::tests::drain_preempts_a_retry_and_other_listeners_remain_independent",
         "runtime::accept::tests::interrupted_accepts_back_off_and_preserve_hard_errors",
@@ -332,6 +344,17 @@ REGRESSIONS = {
         "pressure::remote_process_exit_stops_input_and_bounds_the_wait_for_channel_close",
     ),
     "Server": (
+        "admin::clock_and_admission_health_require_the_private_opt_in_and_change_no_old_fields",
+        "terminal::admission::malformed_or_missing_initial_status_never_displaces_a_live_generation",
+        "terminal::admission::stopping_blocks_new_tickets_and_replacement_but_retains_the_active_lease",
+        "terminal::traffic::private_overview_observes_enabled_dates_before_meter_connects",
+        "transfer::admission::local_stop_preserves_connected_status_and_the_other_service",
+        "transfer::admission::stopping_retains_reconciliation_and_metering_for_authorized_transfers",
+        "transfer::lifecycle::definitive_failure_after_intent_keeps_progress_and_cleanup_evidence_across_restart",
+        "transfer::traffic::upload_failure_after_intent_does_not_refund_confirmed_staging_writes",
+        "transport::admission::tests::delayed_registration_and_ordinary_traffic_cannot_refresh_admission",
+        "transport::admission::tests::initial_status_is_required_only_after_explicit_agreement",
+        "transport::admission::tests::stop_is_irreversible_and_scoped_to_one_link",
         "agent::agent_control_survives_descriptor_pressure",
         "enrollment::mail::local_mail_survives_descriptor_pressure",
         "inventory_retains_exact_managed_ssh_login_across_revisions",
@@ -511,6 +534,8 @@ def integrate(trees, env):
     for flag in ("--host-keys", "--meter-loss", "--node-budget"):
         invoke("Relay / " + flag, trees["Relay"], env, "python3", "-B", fixture,
                "--check", "--files", "--metered", flag, "--server", server, "--bin-dir", debug)
+    invoke("Relay / independent terminal and file admission", trees["Relay"], env, "python3",
+           "-B", "tools/lab/load/admission.py", "--bin-dir", debug, "--server", server, seconds=160)
     stack = ("--server", server, "--relay", relay, "--agent", agent, "--issuer", issuer)
     for label, script, flags in (
             ("standby", "routes.py", ()),
