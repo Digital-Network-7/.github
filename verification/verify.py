@@ -225,12 +225,27 @@ def dependencies(trees, env):
 # filtered regression must not silently disappear behind a green process.
 REGRESSIONS = {
     "Backup": (
+        "store::backup::worker::status::tests::publish::publish_status_recovers_only_its_own_scratch_and_rejects_conflicting_reports",
+        "store::backup::worker::status::tests::publish::publish_status_only_exports_summary_fields_from_one_committed_queue_view",
+        "store::backup::worker::status::tests::publish::publish_status_after_cycle_requires_the_reported_failure_in_committed_health",
+        "store::backup::worker::status::tests::publish::publish_status_cannot_borrow_a_simultaneous_health_error_when_worker_never_acquired_the_queue",
+        "store::backup::worker::status::tests::publish::publish_status_rejects_shared_and_aliased_directories",
         "store::backup::catalog::tests::worker_handoff_releases_only_the_finished_owners_lock_with_a_duplicate_handle",
         "store::backup::worker::tests::handoff::scheduled_snapshot_handoff_after_abrupt_process_exit",
         "metering::ledger::tests::restore::incremental::incremental_restore_keeps_every_proof_and_late_correction_in_the_original_period",
         "store::backup::archive::tests::seals::a_valid_cut_at_a_seal_cannot_replace_the_rest_of_a_crossing_batch",
         "store::backup::archive::tests::seals::interrupted_publication_rejects_a_discontinuous_seal_before_advancing_the_cursor",
         "store::backup::archive::tests::chain::a_legacy_only_prefix_can_transition_to_the_first_sealed_event",
+        "store::backup::archive::compare::ledger::coverage_scans_keep_request_lookups_indexed_without_temporary_sort_files",
+        "store::backup::archive::tests::chain::compare::closed_snapshot_matching_preserves_sparse_unsigned_sequences_and_checks_the_open_tail",
+        "store::backup::archive::tests::chain::compare::equal_totals_cannot_hide_repeated_and_missing_receipts_across_seals",
+        "store::backup::archive::tests::chain::compare::equal_totals_cannot_hide_repeated_and_missing_renewals_across_seals",
+        "store::backup::archive::tests::chain::compare::renewal_matching_checks_an_exact_window_and_the_key_space_after_it",
+        "store::backup::archive::tests::chain::compare::request_matching_is_scoped_by_control_and_allocation_before_comparing_a_prefix",
+        "store::backup::archive::tests::chain::compare::compare_chain_reports_a_prefix_without_claiming_any_unsealed_tail",
+        "store::backup::archive::tests::chain::compare::compare_chain_requires_a_closed_standalone_snapshot_from_the_right_dataset",
+        "store::backup::archive::tests::chain::compare::comparison_matches_every_receipt_and_renewal_in_order_before_advancing",
+        "store::backup::archive::tests::chain::compare::comparison_rechecks_the_snapshot_identity_and_rejects_new_sidecars",
         "store::backup::archive::tests::chain::indexed_prefix_grows_only_after_local_recovery_then_verified_remote_readback",
         "store::backup::archive::tests::chain::matching_files_cannot_bridge_a_missing_or_misordered_predecessor",
         "store::backup::archive::tests::chain::missing_first_middle_tail_or_extra_files_are_never_accepted_as_a_shorter_chain",
@@ -382,6 +397,9 @@ REGRESSIONS = {
         "pressure::remote_process_exit_stops_input_and_bounds_the_wait_for_channel_close",
     ),
     "Server": (
+        "admin::backup::only_private_operators_can_read_a_fresh_scoped_backup_summary",
+        "admin::backup::backup_overview_discards_unrelated_malformed_or_untrustworthy_reports",
+        "backup_overview::reader::tests::backup_overview_clock_cannot_extend_the_client_refresh_deadline",
         "agent::routes::placement::fleet::visibility::phases_follow_live_proofs_without_changing_plain_lists_or_exposing_devices_to_admin",
         "agent::routes::placement::fleet::recovery::each_registered_control_selects_one_placement_reader_without_downgrade",
         "agent::routes::placement::fleet::recovery::sustained_outage_migrates_only_the_proved_device_and_recovery_cancels_the_other_proof",
@@ -392,6 +410,8 @@ REGRESSIONS = {
         "agent::paired_restart_waits_for_the_last_store_owner",
         "agent::routes::a_delayed_release_observer_cannot_prolong_writer_pressure",
         "agent::routes::http_burst_cannot_displace_standby_controls_during_slow_writer_pressure",
+        "agent::routes::network::a_busy_network_or_standby_listener_fails_first_start_without_partial_binding",
+        "agent::routes::network::both_route_profiles_keep_their_controls_reserved_until_handoff",
         "agent::routes::network::network_notices_and_correlated_receipts_survive_http_writer_pressure",
         "store::tests::background::clock_busy_writer_never_turns_a_fence_into_a_clock_restart",
         "store::tests::background::control_retries_only_while_acquiring_the_initial_writer",
@@ -545,6 +565,12 @@ def rust(trees, env):
     backups(trees, env)
     invoke("Agent / static ELF verifier fixtures", trees["Agent"], env,
            "python3", "-B", "scripts/test_linux_elf.py")
+    invoke("Agent / Linux runtime verifier fixtures", trees["Agent"], env,
+           "python3", "-B", "scripts/test_linux_runtime.py")
+    invoke("Agent / Linux storage verifier fixtures", trees["Agent"], env,
+           "python3", "-B", "scripts/test_linux_storage.py")
+    invoke("Agent / Linux userspace verifier fixtures", trees["Agent"], env,
+           "python3", "-B", "scripts/test_linux_userspace.py")
     invoke("Agent / consecutive listeners", trees["Agent"], env,
            "python3", "-B", "tools/local/lab/test_ports.py")
     invoke("Relay / measurement checks", trees["Relay"], env,
@@ -560,13 +586,21 @@ RECOVERY_MARKERS = (
     b"Passed independent read-only pair recovery with unavailable database and queue.",
     b"Passed read-only retention scan on a closed restored metering ledger.",
     b"Passed separate index, three metering batches and missing-tail detection.",
+    b"Passed indexed metering comparison against a closed restored snapshot.",
 )
 
 
 def require_recovery(output):
-    lines = output.splitlines()
-    if any(lines.count(marker) != 1 for marker in RECOVERY_MARKERS):
-        raise Failure("incomplete or duplicated Server recovery evidence")
+    if tuple(output.splitlines()) != RECOVERY_MARKERS:
+        raise Failure("incomplete or ambiguous Server recovery evidence")
+
+
+OVERVIEW_MARKER = b"Passed isolated backup failure reporting, publication failure and scheduled recovery."
+
+
+def require_publication(output):
+    if output.splitlines() != [OVERVIEW_MARKER]:
+        raise Failure("missing or ambiguous backup publication evidence")
 
 
 def backups(trees, env):
@@ -589,6 +623,12 @@ def backups(trees, env):
                     capture=True)
     require_recovery(report)
     print("Passed  Server live WAL, offline recovery and metering chain", flush=True)
+    print("Running Server backup daemon reporting", flush=True)
+    result = invoke("Server / backup daemon reporting", server, env, "python3", "-B",
+                    "scripts/test-backup-overview.py", "--bin-dir",
+                    Path(env["CARGO_TARGET_DIR"]) / "debug", capture=True)
+    require_publication(result)
+    print("Passed  Server backup daemon reporting", flush=True)
 
 
 def upgrade(trees, env):
@@ -624,6 +664,23 @@ def require_failover(output):
     markers = tuple(row for row in output.splitlines() if row in FAILOVER_MARKERS)
     if markers != FAILOVER_MARKERS:
         raise Failure("missing, repeated or out-of-order standby recovery evidence")
+
+
+def require_admin(output):
+    # Never log the browser report. A successful suite with the optional
+    # real-worker test skipped is insufficient for the joint baseline.
+    try:
+        data = json.loads(output)
+        cases = [case for group in data["suites"] if group["file"] == "backup-worker.spec.mjs"
+                 for spec in group["specs"] for case in spec["tests"]]
+        if (data["errors"] == [] and all(data["stats"][k] == 0 for k in ("unexpected", "skipped", "flaky"))
+                and len(cases) == 1 and cases[0]["expectedStatus"] == "passed"
+                and cases[0]["status"] == "expected"
+                and [r["status"] for r in cases[0]["results"]] == ["passed"]):
+            return
+    except (KeyError, TypeError, ValueError, RecursionError):
+        pass
+    raise Failure("missing or ambiguous Admin worker verification")
 
 
 def integrate(trees, env):
@@ -677,7 +734,7 @@ def integrate(trees, env):
     web = dict(env, DN7_LIVE_SERVER=str(server), DN7_AGENT_BIN_DIR=str(debug),
                DN7_ROUTE_RELAY=str(relay), DN7_RELAY_BIN_DIR=str(debug),
                DN7_INTEGRATED_FIXTURE=str(fixture))
-    admin = dict(env, DN7_SERVER_BIN=str(server),
+    admin = dict(env, DN7_SERVER_BIN=str(server), DN7_BACKUP_BIN=str(debug / "dn7-backup"),
                  DN7_BUDGET_FIXTURE=str(debug / "examples/admin_budget"))
     invoke("WebApp / live browser suites", trees["WebApp"], dict(web, DN7_TEST_IDLE="1"),
            "sh", "scripts/ci-browser.sh", seconds=1200)
@@ -687,8 +744,16 @@ def integrate(trees, env):
               ("WebApp", "e2e:agent", web), ("Admin", "e2e", admin), ("Website", "e2e", env))
     for name, script, settings in suites:
         for engine in ("chromium", "firefox"):
-            invoke(f"{name} / {script} / {engine}", trees[name],
-                   dict(settings, DN7_BROWSER=engine), "npm", "run", script)
+            label = f"{name} / {script} / {engine}"
+            browser = dict(settings, DN7_BROWSER=engine)
+            if name == "Admin":
+                print("Running", label, flush=True)
+                report = invoke(label, trees[name], browser, "npm", "run", "--silent", script,
+                                "--", "--reporter=json", capture=True)
+                require_admin(report)
+                print("Passed ", label, flush=True)
+            else:
+                invoke(label, trees[name], browser, "npm", "run", script)
 
     previews(trees, env)
 

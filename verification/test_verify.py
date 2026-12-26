@@ -47,7 +47,7 @@ class Verification(unittest.TestCase):
     def test_no_parent_git_or_account_configuration(self):
         denied = ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG_KEY_0", "GIT_SSL_NO_VERIFY",
                   "SSH_AUTH_SOCK", "NODE_OPTIONS", "DN7_LIVE_SERVER", "DN7_ADMIN_PORT",
-                  "VITE_DN7_RELAY_ALLOWLIST", "GITHUB_TOKEN")
+                  "VITE_DN7_RELAY_ALLOWLIST", "GITHUB_TOKEN", "DN7_BACKUP_BIN")
         with mock.patch.dict(os.environ, dict.fromkeys(denied, "inherited")):
             env = verify.prepare(self.root, verify.environment())
         self.assertFalse(set(denied).intersection(env))
@@ -70,13 +70,42 @@ class Verification(unittest.TestCase):
 
     def test_recovery_requires_the_complete_read_only_rehearsal(self):
         expected = verify.RECOVERY_MARKERS
-        self.assertEqual(len(expected), 6)
+        self.assertEqual(len(expected), 7)
+        self.assertEqual(expected[-1], b"Passed indexed metering comparison against a closed restored snapshot.")
         for report in (expected[:-1], expected[1:], (*expected, expected[-1]),
+                       tuple(reversed(expected)), (*expected, b"private-unverified-fixture."),
                        (*expected[:-1], b"Passed private-unverified-fixture.")):
             with self.assertRaises(verify.Failure) as failure:
                 verify.require_recovery(b"\n".join(report))
             self.assertNotIn("private-unverified-fixture", str(failure.exception))
         verify.require_recovery(b"\n".join(expected) + b"\n")
+
+    def test_only_one_complete_daemon_publication_result_is_accepted(self):
+        marker = verify.OVERVIEW_MARKER
+        for result in (b"", marker[:-1], marker + b"\n" + marker, b"private text\n" + marker):
+            with self.assertRaises(verify.Failure) as failure:
+                verify.require_publication(result)
+            self.assertNotIn("private text", str(failure.exception))
+        verify.require_publication(marker + b"\n")
+
+    def test_admin_must_run_the_worker_instead_of_skipping_it(self):
+        case = dict(expectedStatus="passed", status="expected", results=[dict(status="passed")])
+        group = dict(file="backup-worker.spec.mjs", specs=[dict(tests=[case])])
+        stats = dict(unexpected=0, skipped=0, flaky=0)
+        report = dict(suites=[group], stats=stats, errors=[])
+        verify.require_admin(json.dumps(report).encode())
+        for replacement in (dict(suites=[]), dict(suites=[group, group]),
+                            dict(stats=dict(stats, skipped=1)), dict(errors=["private text"]),
+                            dict(suites=[dict(group, file="backups.spec.mjs")])):
+            with self.assertRaises(verify.Failure) as failure:
+                verify.require_admin(json.dumps(dict(report, **replacement)).encode())
+            self.assertNotIn("private text", str(failure.exception))
+        for result in ([], [dict(status="skipped")], [dict(status="failed"), dict(status="passed")]):
+            case["results"] = result
+            with self.assertRaises(verify.Failure):
+                verify.require_admin(json.dumps(report).encode())
+        with self.assertRaises(verify.Failure):
+            verify.require_admin(b"broken")
 
     def test_backup_runs_the_retention_reader_only_in_its_own_suite(self):
         trees = {"Server": self.root / "server"}
@@ -89,6 +118,9 @@ class Verification(unittest.TestCase):
                 return b"\n".join(f"test {name} ... ok".encode()
                                   for name in verify.REGRESSIONS["Backup"])
             self.assertNotIn("DN7_TEST_RETENTION_REPORT", settings)
+            if "scripts/test-backup-overview.py" in args:
+                self.assertTrue(options["capture"])
+                return verify.OVERVIEW_MARKER
             if "scripts/test-backup.py" in args:
                 self.assertTrue(options["capture"])
                 return b"\n".join(verify.RECOVERY_MARKERS)
@@ -96,7 +128,8 @@ class Verification(unittest.TestCase):
         with mock.patch.object(verify, "invoke", side_effect=invoke) as run, \
                 contextlib.redirect_stdout(io.StringIO()):
             verify.backups(trees, env)
-        for script in ("scripts/test-metering-retention.py", "scripts/test-backup.py"):
+        for script in ("scripts/test-metering-retention.py", "scripts/test-backup.py",
+                       "scripts/test-backup-overview.py"):
             self.assertEqual(sum(script in call.args for call in run.call_args_list), 1)
         self.assertNotIn("DN7_TEST_RETENTION_REPORT", env)
 
@@ -115,6 +148,9 @@ class Verification(unittest.TestCase):
         with mock.patch.object(verify, "invoke") as run, mock.patch.object(verify, "backups"), \
                 mock.patch.object(verify, "require_regressions"), contextlib.redirect_stdout(io.StringIO()):
             verify.rust(trees, env)
+        for verifier in ("elf", "runtime", "storage", "userspace"):
+            script = f"scripts/test_linux_{verifier}.py"
+            self.assertEqual(sum(script in call.args for call in run.call_args_list), 1)
         for version in ("v1", "v2"):
             script = f"contracts/placement/{version}/test-interop.sh"
             self.assertEqual(sum(script in call.args for call in run.call_args_list), 1)
@@ -136,8 +172,18 @@ class Verification(unittest.TestCase):
         trees = {name: self.root / name for name in verify.NAMES}
         env = dict(self.env, CARGO_TARGET_DIR=str(self.root / "target"))
         with mock.patch.object(verify, "invoke", return_value=b"\n".join(verify.FAILOVER_MARKERS)) as run, \
-                mock.patch.object(verify, "previews"), contextlib.redirect_stdout(io.StringIO()):
+                mock.patch.object(verify, "previews"), mock.patch.object(verify, "require_admin") as check, \
+                contextlib.redirect_stdout(io.StringIO()):
             verify.integrate(trees, env)
+        self.assertEqual(check.call_count, 2)
+        worker = [c for c in run.call_args_list if "DN7_BACKUP_BIN" in c.args[2]]
+        self.assertEqual([c.args[2]["DN7_BROWSER"] for c in worker], ["chromium", "firefox"])
+        for call in worker:
+            self.assertEqual(call.args[1], trees["Admin"])
+            self.assertEqual(call.args[2]["DN7_BACKUP_BIN"], str(self.root / "target/debug/dn7-backup"))
+            self.assertIn("--reporter=json", call.args)
+            self.assertTrue(call.kwargs["capture"])
+        self.assertNotIn("DN7_BACKUP_BIN", env)
         commands = [tuple(map(str, call.args[3:])) for call in run.call_args_list]
         for option in ("--placement", "--offline-retirement", "--failover", "--limit-check"):
             self.assertTrue(any(option in args for args in commands))
