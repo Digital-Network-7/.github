@@ -60,14 +60,20 @@ try {
   for (const [index, page] of pages.entries()) {
     const list = decodeList(JSON.stringify(page.devices), devices)
     const routes = decodeList(JSON.stringify(page.routes), standbyList)
+    const details = decodeList(JSON.stringify(page.details), standbyList)
+    assert.equal(details.next_cursor, list.next_cursor)
+    assert.equal(details.items.length, list.items.length)
     const portable = mini.agents(page.devices, anchor)
     assert.deepEqual(list, portable)
     assert.deepEqual(routes, page.routes)
     assert.equal(routes.next_cursor, list.next_cursor)
     assert.deepEqual(mini.withRoutes(portable.items, page.routes, anchor), list.items)
+    assert.deepEqual(mini.withRoutes(portable.items, page.details, anchor), list.items)
     for (const [i, row] of list.items.entries()) {
       assert.ok(!row.online && row.device_id > anchor)
       assert.equal(standbyStatus(row, routes), undefined)
+      assert.equal(standbyStatus(row, details), undefined)
+      assert.deepEqual(details.items[i], { ...routes.items[i], phase: 'idle' })
       assert.deepEqual(routes.items[i], { device_id: row.device_id, agent_id: row.agent_id, ready: false })
       ids.add(row.device_id)
       anchor = row.device_id

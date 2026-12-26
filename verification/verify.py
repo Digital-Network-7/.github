@@ -225,6 +225,8 @@ def dependencies(trees, env):
 # filtered regression must not silently disappear behind a green process.
 REGRESSIONS = {
     "Backup": (
+        "store::backup::catalog::tests::worker_handoff_releases_only_the_finished_owners_lock_with_a_duplicate_handle",
+        "store::backup::worker::tests::handoff::scheduled_snapshot_handoff_after_abrupt_process_exit",
         "metering::ledger::tests::restore::incremental::incremental_restore_keeps_every_proof_and_late_correction_in_the_original_period",
         "store::backup::archive::tests::seals::a_valid_cut_at_a_seal_cannot_replace_the_rest_of_a_crossing_batch",
         "store::backup::archive::tests::seals::interrupted_publication_rejects_a_discontinuous_seal_before_advancing_the_cursor",
@@ -267,6 +269,8 @@ REGRESSIONS = {
         "store::backup::worker::tests::health::recovery_cleanup_never_clears_a_failed_manual_snapshot",
     ),
     "Agent": (
+        "update::tests::storage::trial::edges::interruption::process_exit",
+        "update::tests::storage::trial::edges::the_last_work_guard_releases_the_store_despite_a_temporary_descriptor_copy",
         "placement::failover::a_midnight_read_cannot_extend_or_replace_a_proof_even_for_the_same_relay",
         "placement::failover::an_unapproved_or_elapsed_candidate_never_falls_back_to_the_pinned_current_node",
         "placement::failover::failover_is_opt_in_and_cannot_accept_a_v1_reply_or_cross_registrations",
@@ -378,6 +382,7 @@ REGRESSIONS = {
         "pressure::remote_process_exit_stops_input_and_bounds_the_wait_for_channel_close",
     ),
     "Server": (
+        "agent::routes::placement::fleet::visibility::phases_follow_live_proofs_without_changing_plain_lists_or_exposing_devices_to_admin",
         "agent::routes::placement::fleet::recovery::each_registered_control_selects_one_placement_reader_without_downgrade",
         "agent::routes::placement::fleet::recovery::sustained_outage_migrates_only_the_proved_device_and_recovery_cancels_the_other_proof",
         "routes::registry::tests::recovery::expired_proofs_rotate_only_this_devices_candidates_in_the_same_outage",
@@ -504,6 +509,10 @@ def directory_fixture(env):
     return Path(env["CARGO_TARGET_DIR"]).parent / "directory.json"
 
 
+def standby_fixture(env):
+    return Path(env["CARGO_TARGET_DIR"]).parent / "standby.json"
+
+
 def rust(trees, env):
     core = trees["Core"]
     invoke("Core / all features", core, env, "cargo", "test", "--workspace",
@@ -527,6 +536,7 @@ def rust(trees, env):
         if name == "Server":
             settings["DN7_TEST_MONITOR_FIXTURE"] = str(monitor_fixture(env))
             settings["DN7_TEST_DIRECTORY_FIXTURE"] = str(directory_fixture(env))
+            settings["DN7_TEST_STANDBY_FIXTURE"] = str(standby_fixture(env))
         result = invoke(name + " / tests", trees[name], settings, "cargo", "test",
                         "--workspace", "--frozen", capture=True)
         require_regressions(name, result)
@@ -626,6 +636,8 @@ def integrate(trees, env):
     fixture = trees["Relay"] / "tools/lab/integrated.py"
     invoke("WebApp and MiniApp / shared Server metrics and paged directory", HERE, env, "node", HERE / "monitor.mjs",
            trees["WebApp"], trees["MiniApp"], monitor_fixture(env), directory_fixture(env))
+    invoke("WebApp, MiniApp and Admin / Server standby progress and legacy responses", HERE, env, "node",
+           HERE / "standby.mjs", trees["WebApp"], trees["MiniApp"], trees["Admin"], standby_fixture(env))
     for mode in ("upload", "download"):
         extra = ("download",) if mode == "download" else ()
         invoke("Relay / exhausted " + mode, trees["Relay"], env, "python3", "-B", fixture,

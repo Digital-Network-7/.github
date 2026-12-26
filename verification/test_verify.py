@@ -119,6 +119,19 @@ class Verification(unittest.TestCase):
             script = f"contracts/placement/{version}/test-interop.sh"
             self.assertEqual(sum(script in call.args for call in run.call_args_list), 1)
 
+    def test_only_server_workspace_exports_the_standby_fixture(self):
+        trees = {name: self.root / name for name in verify.NAMES}
+        env = dict(self.env, CARGO_TARGET_DIR=str(self.root / "target"))
+        with mock.patch.object(verify, "invoke") as run, mock.patch.object(verify, "backups"), \
+                mock.patch.object(verify, "require_regressions"), contextlib.redirect_stdout(io.StringIO()):
+            verify.rust(trees, env)
+        variable = "DN7_TEST_STANDBY_FIXTURE"
+        selected = [c.args for c in run.call_args_list if variable in c.args[2]]
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0][0], "Server / tests")
+        self.assertEqual(selected[0][2][variable], str(self.root / "standby.json"))
+        self.assertNotIn(variable, env)
+
     def test_joint_cases_are_explicit_and_do_not_inherit_device_access(self):
         trees = {name: self.root / name for name in verify.NAMES}
         env = dict(self.env, CARGO_TARGET_DIR=str(self.root / "target"))
@@ -130,6 +143,10 @@ class Verification(unittest.TestCase):
             self.assertTrue(any(option in args for args in commands))
         self.assertTrue(any("--limit-check" in args and "download" in args for args in commands))
         self.assertTrue(any("monitor.mjs" in Path(arg).name for args in commands for arg in args))
+        progress = [args for args in commands if any(Path(arg).name == "standby.mjs" for arg in args)]
+        self.assertEqual(progress, [("node", str(verify.HERE / "standby.mjs"),
+                                     str(trees["WebApp"]), str(trees["MiniApp"]),
+                                     str(trees["Admin"]), str(self.root / "standby.json"))])
         self.assertEqual(sum(Path(a).name == "handover.py" for args in commands for a in args), 3)
         self.assertFalse(any("--failover" in args and "--offline-retirement" in args for args in commands))
         self.assertTrue(all("DN7_TEST_AGENT_METRICS" not in call.args[2] for call in run.call_args_list))
