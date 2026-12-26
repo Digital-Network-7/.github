@@ -233,6 +233,12 @@ REGRESSIONS = {
         "pressure::remote_process_exit_stops_input_and_bounds_the_wait_for_channel_close",
     ),
     "Server": (
+        "enrollment::linking::linking_requires_two_confirmations_and_retires_every_login_without_logging_in",
+        "enrollment::linking::signup_and_link_cannot_attach_the_same_subject_to_different_accounts",
+        "enrollment::linking::binding_is_absent_on_both_public_and_legacy_endpoints",
+        "enrollment::linking::link_and_revocation_commit_once_together_despite_contention_or_storage_error",
+        "enrollment::linking::authenticator_enrollment_cancels_email_approval_and_never_downgrades_the_factor",
+        "enrollment::linking::failed_delivery_and_a_new_server_process_both_invalidate_pending_codes",
         "networks::tests::carrier::expiry_supersedes_unacknowledged_state_and_reconnect_replays_only_latest",
         "networks::tests::carrier::transfer_and_retirement_withdraw_only_the_old_carrier_without_reassigning_across_regions",
         "agent::registry::tests::expired_pairing_certificate_does_not_hide_a_valid_authenticated_control",
@@ -365,6 +371,8 @@ def integrate(trees, env):
     admin = dict(env, DN7_SERVER_BIN=str(server),
                  DN7_BUDGET_FIXTURE=str(debug / "examples/admin_budget"))
     invoke("WebApp / live browser suites", trees["WebApp"], web, "sh", "scripts/ci-browser.sh")
+    invoke("WebApp and MiniApp / dual confirmation with one Server", trees["WebApp"], web, "node",
+           HERE / "link.mjs", trees["WebApp"], trees["MiniApp"])
     suites = (("WebApp", "e2e", env), ("WebApp", "e2e:files", env),
               ("WebApp", "e2e:agent", web), ("Admin", "e2e", admin), ("Website", "e2e", env))
     for name, script, settings in suites:
