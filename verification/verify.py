@@ -219,7 +219,55 @@ def dependencies(trees, env):
 # Check the normal workspace test output once. A renamed, ignored or
 # filtered regression must not silently disappear behind a green process.
 REGRESSIONS = {
+    "Backup": (
+        "metering::ledger::tests::restore::restored_ledger_preserves_replay_proofs_reservations_and_closed_generations",
+        "store::backup::archive::tests::limits::lowering_the_capture_limit_allows_progress_without_reopening_oversized_payloads",
+        "store::backup::archive::tests::seals::a_v1_event_archive_still_restores_and_uploads_but_needs_a_fresh_queue_to_continue",
+        "store::backup::archive::tests::seals::restored_unsealed_prefix_with_the_same_last_event_cannot_resume_a_newer_archive",
+        "store::backup::archive::tests::seals::split_batches_use_the_first_covering_seal_even_if_newer_epochs_already_exist",
+        "store::backup::catalog::tests::published_batch_prevents_rebinding_a_blank_sqlite_database",
+        "store::backup::catalog::tests::published_batch_prevents_rebinding_a_truncated_queue",
+        "store::backup::catalog::tests::published_batch_prevents_rebinding_an_empty_catalog",
+        "store::backup::catalog::tests::upgrade_preserves_exact_queue_and_requires_ownership_before_ddl",
+        "store::backup::s3::wire::storage_writes_sign_the_create_only_condition_for_objects_and_completion",
+        "store::backup::transfer::tests::recovery::absent_parts_are_rebuilt_once_under_the_same_batch_even_after_restart",
+        "store::backup::transfer::tests::recovery::expired_upload_id_can_be_replaced_but_cannot_commit_a_missing_object",
+        "store::backup::transfer::tests::recovery::gateway_or_untyped_not_found_never_triggers_automatic_repair",
+        "store::backup::transfer::tests::recovery::missing_data_cannot_override_a_published_proof_or_a_damaged_local_file",
+        "store::backup::transfer::tests::recovery::persistent_part_loss_waits_for_a_batch_specific_permit_and_never_skips_the_head",
+        "store::backup::transfer::tests::recovery::signed_collision_is_reconciled_by_full_restore_without_replacing_the_object",
+        "store::backup::transfer::tests::recovery::two_missing_reads_without_a_manifest_can_repair_an_uploaded_blob_once",
+        "store::backup::transfer::tests::signed_https_publication_is_last_and_the_download_is_independently_restorable",
+        "store::backup::worker::pair::tests::a_copied_pair_must_be_separate_and_never_becomes_an_implicit_fallback",
+        "store::backup::worker::pair::tests::an_alternate_spelling_must_not_publish_into_an_input_or_source",
+        "store::backup::worker::pair::tests::full_restore_from_read_only_pair_needs_no_queue_source_or_cloud",
+        "store::backup::worker::pair::tests::later_metering_pair_recovers_only_that_batch_and_never_attests_the_chain",
+        "store::backup::worker::pair::tests::only_explicit_pair_mode_accepts_the_exact_batch_and_scope",
+        "store::backup::worker::pair::tests::rejected_versions_or_damaged_content_never_publish_plaintext",
+        "store::backup::worker::status::tests::blocked_head_needs_attention_even_if_worker_stops_before_reporting_failure",
+        "store::backup::worker::tests::health::completed_remote_job_and_stream_health_are_one_transaction",
+        "store::backup::worker::tests::health::manual_export_does_not_mask_a_future_automatic_archive_window",
+        "store::backup::worker::tests::health::recovery_cleanup_never_clears_a_failed_manual_snapshot",
+    ),
     "Agent": (
+        "placement::instance::a_new_instance_never_relaxes_correlation_or_device_ownership",
+        "placement::instance::instance_peer_and_endpoint_changes_only_suspend_the_scheduled_standby",
+        "tests::interruption::interrupted_pair_fails_but_stopping_run_succeeds",
+        "tests::routes::instance::instance_rotation_preserves_control_receipts_and_never_dials_stale_material",
+        "update::tests::storage::retry_after_a_completed_rename_can_reuse_only_the_exact_package",
+        "update::tests::storage::retry_cleans_only_the_private_interrupted_write_before_checking_space",
+        "update::tests::storage::trial::edges::a_concurrent_entry_cannot_overlap_manual_rollback",
+        "update::tests::storage::trial::edges::a_live_guard_outlives_its_owner_and_prevents_reopening_to_rollback",
+        "update::tests::storage::trial::edges::a_package_expiring_during_probation_needs_replacement_before_activation",
+        "update::tests::storage::trial::edges::activation_cannot_consume_a_build_with_too_little_reference_time",
+        "update::tests::storage::trial::edges::authorized_rollback_can_keep_admission_closed_before_and_after_restart",
+        "update::tests::storage::trial::edges::consecutive::a_different_signed_package_cannot_stand_in_for_either_promotion_location",
+        "update::tests::storage::trial::edges::consecutive::activation_cuts_and_a_lost_owner_preserve_both_confirmed_builds",
+        "update::tests::storage::trial::edges::consecutive::another_upgrade_resumes_only_the_committed_pair_at_every_promotion_phase",
+        "update::tests::storage::trial::edges::consecutive::confirmation_cuts_preserve_the_exact_committed_pair_and_build_floor",
+        "update::tests::storage::trial::edges::consecutive::failed_or_timed_out_trials_never_displace_the_previous_confirmed_build",
+        "update::tests::storage::trial::edges::consecutive::inconsistent_transition_markers_cannot_authorize_a_slot_even_with_an_intact_checksum",
+        "update::tests::storage::trial::edges::consecutive::repeated_interruption_during_promotion_recovery_cannot_lose_the_committed_pair",
         "driver::tests::a_read_finishing_after_its_deadline_cannot_become_a_new_baseline",
         "driver::tests::disconnected_collector_holds_the_permit_until_the_host_read_returns",
         "driver::tests::stalled_collector_does_not_keep_the_cancelled_runtime_or_process_alive",
@@ -244,6 +292,7 @@ REGRESSIONS = {
         "renewal_wakes_the_driver_without_expiring_an_inflight_write",
     ),
     "Relay": (
+        "idle_terminal_requires_its_own_pong_across_lease_renewals",
         "ws::tests::browser_default_wss_port_matches_only_the_configured_terminal_ip",
         "metering::tests::rollover::a_delayed_receipt_does_not_restart_an_elapsed_cooldown",
         "metering::tests::rollover::a_late_renewal_can_extend_the_rate_hold_but_never_restore_writes",
@@ -278,6 +327,12 @@ REGRESSIONS = {
         "pressure::remote_process_exit_stops_input_and_bounds_the_wait_for_channel_close",
     ),
     "Server": (
+        "agent::monitor::tests::time::clock_displacement_blocks_history_for_hours_until_utc_returns_to_the_reference",
+        "agent::routes::network::removed_carrier_retires_offline_and_only_a_proved_successor_rebinds_the_request",
+        "agent::routes::placement::fleet::removing_the_retired_profile_cannot_hide_an_unobserved_deadline",
+        "enrollment::mail::literal_mail_search_handles_greek_word_boundaries_in_existing_and_new_index_rows",
+        "metering::ledger::tests::clock::clock_displacement_never_redates_old_reports_after_correction_or_restart",
+        "metering::ledger::tests::recovery::orphaning_work_is_independent_of_settled_history",
         "admin::service_overview_is_explicit_private_and_backward_compatible",
         "agent::routes::short_writer_pressure_keeps_authenticated_standby_and_agent_control",
         "agent::service_overview_distinguishes_live_control_from_capacity_for_new_pairing",
@@ -388,6 +443,17 @@ def rust(trees, env):
         require_regressions(name, result)
         print("Passed ", name, "workspace and required regressions", flush=True)
         invoke(name + " / build", trees[name], env, "cargo", "build", "--frozen", *args)
+    # This optional worker must never replace the normal Server build.
+    # Its own tests use temporary encrypted artifacts and local TLS fixtures.
+    print("Running Server backup regressions", flush=True)
+    evidence = invoke("Server / backup tests", trees["Server"], dict(env, CARGO_TERM_COLOR="never"),
+                      "cargo", "test", "--frozen", "--features", "backup", "--lib", capture=True)
+    require_regressions("Backup", evidence)
+    print("Passed  Server backup regressions", flush=True)
+    invoke("Server / backup worker", trees["Server"], env, "cargo", "build", "--frozen",
+           "--features", "backup", "--bin", "dn7-backup")
+    invoke("Server / live WAL and standalone recovery", trees["Server"], env, "python3", "-B",
+           "scripts/test-backup.py", "--bin-dir", Path(env["CARGO_TARGET_DIR"]) / "debug")
     invoke("Agent / static ELF verifier fixtures", trees["Agent"], env,
            "python3", "-B", "scripts/test_linux_elf.py")
     invoke("Agent / consecutive listeners", trees["Agent"], env,
@@ -445,6 +511,8 @@ def integrate(trees, env):
                *stack, *flags)
 
     mini = trees["MiniApp"]
+    invoke("MiniApp / fragmented terminal output", mini, env, "node",
+           "scripts/measure-terminal-output.mjs")
     invoke("MiniApp / account and inventory", mini, env, "node", "scripts/test-server.mjs", server)
     invoke("MiniApp / verified enrollment", mini, env, "node", "scripts/test-enrollment.mjs", server)
     invoke("MiniApp / standby and network requests", mini, env, "python3", "-B",
@@ -458,7 +526,8 @@ def integrate(trees, env):
                DN7_INTEGRATED_FIXTURE=str(fixture))
     admin = dict(env, DN7_SERVER_BIN=str(server),
                  DN7_BUDGET_FIXTURE=str(debug / "examples/admin_budget"))
-    invoke("WebApp / live browser suites", trees["WebApp"], web, "sh", "scripts/ci-browser.sh")
+    invoke("WebApp / live browser suites", trees["WebApp"], dict(web, DN7_TEST_IDLE="1"),
+           "sh", "scripts/ci-browser.sh", seconds=1200)
     invoke("WebApp and MiniApp / dual confirmation with one Server", trees["WebApp"], web, "node",
            HERE / "link.mjs", trees["WebApp"], trees["MiniApp"])
     suites = (("WebApp", "e2e", env), ("WebApp", "e2e:files", env),
