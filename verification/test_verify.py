@@ -57,6 +57,30 @@ class Verification(unittest.TestCase):
         self.assertEqual(env["CARGO_NET_OFFLINE"], "true")
         self.assertEqual(env["NPM_CONFIG_OFFLINE"], "true")
 
+    def test_each_required_regression_must_run_and_pass(self):
+        for name, required in verify.REGRESSIONS.items():
+            lines = [f"test {case} ... ok" for case in required]
+            verify.require_regressions(name, "\n".join(lines).encode())
+            for suffix in (" ... ignored", " ... FAILED", " ... ok_extra", ""):
+                with self.subTest(project=name, outcome=suffix), self.assertRaises(verify.Failure):
+                    verify.require_regressions(name, "\n".join(
+                        ["test " + required[0] + suffix, *lines[1:]]).encode())
+            with self.assertRaises(verify.Failure):
+                verify.require_regressions(name, "\n".join(lines[1:]).encode())
+
+    def test_joint_cases_are_explicit_and_do_not_inherit_device_access(self):
+        trees = {name: self.root / name for name in verify.NAMES}
+        env = dict(self.env, CARGO_TARGET_DIR=str(self.root / "target"))
+        with mock.patch.object(verify, "invoke") as run, mock.patch.object(verify, "previews"):
+            verify.integrate(trees, env)
+        commands = [tuple(map(str, call.args[3:])) for call in run.call_args_list]
+        for option in ("--placement", "--offline-retirement", "--limit-check"):
+            self.assertTrue(any(option in args for args in commands))
+        self.assertTrue(any("--limit-check" in args and "download" in args for args in commands))
+        self.assertTrue(any("monitor.mjs" in Path(arg).name for args in commands for arg in args))
+        self.assertEqual(sum(Path(a).name == "handover.py" for args in commands for a in args), 2)
+        self.assertTrue(all("DN7_TEST_AGENT_METRICS" not in call.args[2] for call in run.call_args_list))
+
     def test_missing_clone_fails_without_initialization(self):
         with self.assertRaises(verify.Failure):
             verify.preflight(self.root, self.parse(self.pins), self.env)

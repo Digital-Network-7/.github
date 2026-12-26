@@ -216,11 +216,49 @@ def dependencies(trees, env):
                "npm", "ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund")
 
 
+# Check the normal workspace test output once. A renamed, ignored or
+# filtered regression must not silently disappear behind a green process.
+REGRESSIONS = {
+    "Agent": (
+        "tests::routes::missed_receipt_with_standby_reconnects_on_a_fresh_generation_and_honors_revocation",
+        "placement::midnight_only_wakes_the_driver_but_an_outstanding_read_has_a_hard_timeout",
+        "renewal_wakes_the_driver_without_expiring_an_inflight_write",
+    ),
+    "Relay": (
+        "session::tests::final_progress_survives_cancellation_of_the_browser_output_writer",
+        "interruption_length_limits_and_changed_file_never_claim_completion",
+        "pressure::remote_process_exit_stops_input_and_bounds_the_wait_for_channel_close",
+    ),
+    "Server": (
+        "agent::monitoring::clients_receive_independent_network_rates_and_conservative_live_percentages",
+        "agent::monitor::tests::three_high_two_healthy_with_holes_and_threshold_changes",
+        "agent::monitor::tests::missing_metrics_offline_recovery_and_retirement_have_distinct_outcomes",
+        "agent::routes::placement::fleet::offline_across_retirement_reports_the_block_without_offering_a_route",
+        "store::tests::background::transient_contention_does_not_stop_mail_or_control_maintenance",
+        "store::tests::background::saturated_inbox_waits_for_admission_but_real_storage_faults_are_fatal",
+        "store::tests::bundled_sqlite_is_patched_and_preserves_checked_unsigned_values",
+    ),
+}
+
+
+def require_regressions(name, output):
+    lines = set(output.splitlines())
+    for case in REGRESSIONS[name]:
+        if f"test {case} ... ok".encode() not in lines:
+            raise Failure(name + " did not run required regression " + case)
+
+
+def monitor_fixture(env):
+    return Path(env["CARGO_TARGET_DIR"]).parent / "monitor.json"
+
+
 def rust(trees, env):
     core = trees["Core"]
     invoke("Core / all features", core, env, "cargo", "test", "--workspace",
            "--all-features", "--frozen")
-    for part in ("", "agent/", "transfer/", "route/", "metering/", "host-keys/"):
+    invoke("Core / manifest consistency", core, env, "sh", "scripts/test-consumer.sh")
+    invoke("Core / transfer size limits", core, env, "sh", "contracts/limits/test-transfer.sh")
+    for part in ("", "agent/", "transfer/", "route/", "metering/", "host-keys/", "placement/"):
         script = f"contracts/{part}v1/test-interop.sh"
         options = [] if part else ["--schema"]
         invoke("Core / " + script, core, env, "sh", script, *options)
@@ -231,7 +269,14 @@ def rust(trees, env):
         "Agent": ("-p", "dn7-agent-local", "--bins", "--examples"),
     }
     for name, args in builds.items():
-        invoke(name + " / tests", trees[name], env, "cargo", "test", "--workspace", "--frozen")
+        print("Running", name, "workspace and required regressions", flush=True)
+        settings = dict(env, CARGO_TERM_COLOR="never")
+        if name == "Server":
+            settings["DN7_TEST_MONITOR_FIXTURE"] = str(monitor_fixture(env))
+        result = invoke(name + " / tests", trees[name], settings, "cargo", "test",
+                        "--workspace", "--frozen", capture=True)
+        require_regressions(name, result)
+        print("Passed ", name, "workspace and required regressions", flush=True)
         invoke(name + " / build", trees[name], env, "cargo", "build", "--frozen", *args)
     invoke("Agent / consecutive listeners", trees["Agent"], env,
            "python3", "-B", "tools/local/lab/test_ports.py")
@@ -268,11 +313,23 @@ def integrate(trees, env):
     issuer = debug / "examples/provision"
     routes = trees["Agent"] / "tools/local/lab"
     fixture = trees["Relay"] / "tools/lab/integrated.py"
+    invoke("WebApp and MiniApp / shared Server metrics", HERE, env, "node", HERE / "monitor.mjs",
+           trees["WebApp"], trees["MiniApp"], monitor_fixture(env))
+    for mode in ("upload", "download"):
+        extra = ("download",) if mode == "download" else ()
+        invoke("Relay / exhausted " + mode, trees["Relay"], env, "python3", "-B", fixture,
+               "--check", "--files", "--limit-check", *extra, "--server", server, "--bin-dir", debug)
     for flag in ("--host-keys", "--meter-loss", "--node-budget"):
         invoke("Relay / " + flag, trees["Relay"], env, "python3", "-B", fixture,
                "--check", "--files", "--metered", flag, "--server", server, "--bin-dir", debug)
-    invoke("Agent / standby", trees["Agent"], env, "python3", "-B", routes / "routes.py",
-           "--server", server, "--relay", relay, "--agent", agent, "--issuer", issuer)
+    stack = ("--server", server, "--relay", relay, "--agent", agent, "--issuer", issuer)
+    for label, script, flags in (
+            ("standby", "routes.py", ()),
+            ("mixed placement and legacy agents", "routes.py", ("--placement",)),
+            ("two-Relay scheduled handover", "handover.py", ()),
+            ("missed retirement and later recovery", "handover.py", ("--offline-retirement",))):
+        invoke("Agent / " + label, trees["Agent"], env, "python3", "-B", routes / script,
+               *stack, *flags)
 
     mini = trees["MiniApp"]
     invoke("MiniApp / account and inventory", mini, env, "node", "scripts/test-server.mjs", server)
@@ -314,6 +371,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sources", default=HERE.parents[1], type=Path,
                         help="directory containing the eight sibling clones")
+    parser.add_argument("--candidate", type=Path,
+                        help="check a private candidate manifest without editing stack.json")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true", help="only check commit IDs and historical baselines")
     mode.add_argument("--run", action="store_true", help="execute trusted code in local test fixtures")
@@ -321,7 +380,9 @@ def main():
     os.umask(0o077)
     signal.signal(signal.SIGTERM, interrupted)
     env = environment()
-    pins = read_lock(HERE / "stack.json")
+    if args.candidate:
+        print("Using candidate manifest. The recorded baseline stays unchanged.", flush=True)
+    pins = read_lock(args.candidate or HERE / "stack.json")
     repos = preflight(args.sources.resolve(), pins, env)
     if args.check:
         print("Source pins verified. No builds or application tests run.")
