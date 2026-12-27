@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md) · [Project map](../profile/README.md)
 
-[stack.json](stack.json) records the last verified combination of product commits. The verifier also accepts a candidate including DN7-Distribution. Keep the historical eight-repository manifests to reproduce older runs. A passing run establishes compatibility for the local scenarios below. Production readiness and release versions are tracked separately.
+[stack.json](stack.json) records the nine product revisions that passed the local checks, including DN7-Distribution. The verifier also accepts the historical eight-repository manifests. Deployment and release checks are recorded separately.
 
 ## Verify the source set
 

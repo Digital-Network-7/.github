@@ -2,7 +2,7 @@
 
 [English](README.md) · **简体中文** · [项目导航](../profile/README.zh-CN.md)
 
-[stack.json](stack.json) 记录最近通过验证的一组产品提交。验证器也接受包含 DN7-Distribution 的候选清单，历史八库清单可继续用于复现旧结果。通过只代表下列本机场景可用，发布版本和生产验收另行管理。
+[stack.json](stack.json) 记录通过本地验证的九个项目版本，包含 DN7-Distribution。验证器仍接受历史八库清单。部署与版本发布单独验收。
 
 ## 核对本地源码
 
