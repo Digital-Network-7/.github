@@ -61,12 +61,18 @@ class Verification(unittest.TestCase):
         for name, required in verify.REGRESSIONS.items():
             lines = [f"test {case} ... ok" for case in required]
             verify.require_regressions(name, "\n".join(lines).encode())
-            for suffix in (" ... ignored", " ... FAILED", " ... ok_extra", ""):
-                with self.subTest(project=name, outcome=suffix), self.assertRaises(verify.Failure):
-                    verify.require_regressions(name, "\n".join(
-                        ["test " + required[0] + suffix, *lines[1:]]).encode())
-            with self.assertRaises(verify.Failure):
-                verify.require_regressions(name, "\n".join(lines[1:]).encode())
+            self.assertTrue(required)
+            self.assertEqual(len(set(required)), len(required))
+            for index, case in enumerate(required):
+                for suffix in (" ... ignored", " ... FAILED", " ... ok_extra", "", None):
+                    # Remove or change just one case. A matching result for
+                    # every other case must not mask the missing evidence.
+                    replacement = [] if suffix is None else ["test " + case + suffix]
+                    report = "\n".join(lines[:index] + replacement + lines[index + 1:]).encode()
+                    with self.subTest(project=name, case=case, outcome=suffix):
+                        with self.assertRaises(verify.Failure) as failure:
+                            verify.require_regressions(name, report)
+                        self.assertIn(case, str(failure.exception))
 
     def test_recovery_requires_the_complete_read_only_rehearsal(self):
         expected = verify.RECOVERY_MARKERS
@@ -129,8 +135,9 @@ class Verification(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             verify.backups(trees, env)
         for script in ("scripts/test-metering-retention.py", "scripts/test-backup.py",
-                       "scripts/test-backup-overview.py"):
+                       "scripts/test-backup-overview.py", "scripts/test_backup_volume.py"):
             self.assertEqual(sum(script in call.args for call in run.call_args_list), 1)
+        self.assertFalse(any("scripts/check_backup_volume.py" in call.args for call in run.call_args_list))
         self.assertNotIn("DN7_TEST_RETENTION_REPORT", env)
 
     def test_failover_requires_each_checkpoint_once_and_in_order(self):

@@ -232,6 +232,7 @@ REGRESSIONS = {
         "store::backup::worker::status::tests::publish::publish_status_rejects_shared_and_aliased_directories",
         "store::backup::catalog::tests::worker_handoff_releases_only_the_finished_owners_lock_with_a_duplicate_handle",
         "store::backup::worker::tests::handoff::scheduled_snapshot_handoff_after_abrupt_process_exit",
+        "store::backup::worker::tests::handoff::space::reserve_failure_preserves_the_last_snapshot_and_retries_the_window_once",
         "metering::ledger::tests::restore::incremental::incremental_restore_keeps_every_proof_and_late_correction_in_the_original_period",
         "store::backup::archive::tests::seals::a_valid_cut_at_a_seal_cannot_replace_the_rest_of_a_crossing_batch",
         "store::backup::archive::tests::seals::interrupted_publication_rejects_a_discontinuous_seal_before_advancing_the_cursor",
@@ -263,6 +264,10 @@ REGRESSIONS = {
         "store::backup::catalog::tests::published_batch_prevents_rebinding_a_truncated_queue",
         "store::backup::catalog::tests::published_batch_prevents_rebinding_an_empty_catalog",
         "store::backup::catalog::tests::upgrade_preserves_exact_queue_and_requires_ownership_before_ddl",
+        "store::backup::s3::fixture::early_limit_rejection_does_not_race_a_separate_tls_shutdown_write",
+        "store::backup::s3::fixture::an_incomplete_output_write_still_fails_the_mock_response",
+        "store::backup::s3::tests::http_200_cannot_confirm_malformed_tags_or_failed_merge",
+        "store::backup::s3::tests::strict_ranges_require_the_requested_slice_and_full_object_length",
         "store::backup::s3::wire::storage_writes_sign_the_create_only_condition_for_objects_and_completion",
         "store::backup::transfer::tests::recovery::absent_parts_are_rebuilt_once_under_the_same_batch_even_after_restart",
         "store::backup::transfer::tests::recovery::expired_upload_id_can_be_replaced_but_cannot_commit_a_missing_object",
@@ -607,6 +612,8 @@ def backups(trees, env):
     server = trees["Server"]
     invoke("Server / retention report fixtures", server, env, "python3", "-B",
            "scripts/test-metering-retention.py")
+    invoke("Server / backup volume runner fixtures", server, env, "python3", "-B",
+           "scripts/test_backup_volume.py")
     # Run the Python reader against a real restored Rust ledger as well.
     settings = dict(env, CARGO_TERM_COLOR="never", DN7_TEST_RETENTION_REPORT="1")
     print("Running Server backup regressions", flush=True)
