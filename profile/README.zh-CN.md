@@ -12,7 +12,9 @@
 
 AMD64 和 ARM64 均提供可执行程序与签名升级包。请先独立核对验签公钥，再验证清单和程序。安装不会自动配对，预览配置默认关闭自动更新。
 
-[官网](https://dn7.cn/) 和 [WebApp](https://app.dn7.cn/) 已开放。管理台使用独立登录。Relay 可经公网向 Server 登记并上报心跳。公开注册、用户终端与文件中继、公网收信和付费仍关闭。
+[前往 WebApp 创建 DN7 账户](https://app.dn7.cn/)。选择用户名、验证外部辅助邮箱并设置密码，之后使用完整的 `name@dn7.cn` 地址登录。产品介绍见[官网](https://dn7.cn/)。
+
+管理台使用独立登录。Relay 可经公网向 Server 登记并上报心跳。用户终端与文件中继、公网收信和付费仍关闭。
 
 九个项目可[按固定版本复现联调](https://github.com/Digital-Network-7/.github/blob/main/verification/README.zh-CN.md)。使用临时账号、测试数据和受限的本机 OpenSSH 服务。个人邮箱由 Server 管理。
 

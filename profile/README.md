@@ -12,7 +12,9 @@
 
 Choose the AMD64 or ARM64 executable and signed update package. Confirm the release key independently before verifying the checksums and executable. Installation does not pair a device. Automatic updates default to off in the preview profile.
 
-The [website](https://dn7.cn/) and [WebApp](https://app.dn7.cn/) are online. Admin has a separate sign-in. Relays can register with Server over the internet and report heartbeats. Public signup, terminal and file forwarding, incoming mail and payments remain closed.
+[Create a DN7 account in the WebApp](https://app.dn7.cn/). Choose a username, verify an external email address and set a password. Use your full `name@dn7.cn` address to sign in. Visit the [website](https://dn7.cn/) for a product overview.
+
+Admin has a separate sign-in. Relays can register with Server over the internet and report heartbeats. Public terminal and file forwarding, incoming mail and payments remain closed.
 
 [Reproduce the nine-project integration](https://github.com/Digital-Network-7/.github/blob/main/verification/README.md) with temporary accounts, test data and a restricted local OpenSSH service. Server manages personal inboxes.
 
