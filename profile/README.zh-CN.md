@@ -6,9 +6,15 @@
   <a href="https://github.com/Digital-Network-7">English</a> · <strong>简体中文</strong>
 </p>
 
-**第七网络（DN7）** 是面向个人用户的 Linux 服务器和设备管理工具。你可以在浏览器中选择主机、打开 SSH 终端，也可以在同一台主机上用 SFTP 浏览和传输文件。
+**第七网络（DN7）** 帮助你管理 Linux 服务器。使用 DN7 Agent 在本机查看系统指标，或在配置设备身份后连接管理服务。
 
-**本地联调。** 八个项目均纳入联合验证。个人邮箱已归入 Server，暂未开放公网收信。[按固定版本复现测试](https://github.com/Digital-Network-7/.github/blob/main/verification/README.zh-CN.md)，可在本机用临时账户和受限的 OpenSSH 服务验证完整的浏览器流程。仅使用测试数据，暂不接受真实凭据或付款。
+**Linux 预览版** · [DN7 下载站](https://download.dn7.cn/) · [GitHub Release](https://github.com/Digital-Network-7/DN7-Agent/releases/tag/v0.1.0-preview.1)
+
+AMD64 和 ARM64 均提供可执行程序与签名升级包。请先独立核对验签公钥，再验证清单和程序。安装不会自动配对，预览配置默认关闭自动更新。
+
+[官网](https://dn7.cn/) 和 [WebApp](https://app.dn7.cn/) 已开放。管理台使用独立登录。Relay 可经公网向 Server 登记并上报心跳。公开注册、用户终端与文件中继、公网收信和付费仍关闭。
+
+九个项目可[按固定版本复现联调](https://github.com/Digital-Network-7/.github/blob/main/verification/README.zh-CN.md)。使用临时账号、测试数据和受限的本机 OpenSSH 服务。个人邮箱由 Server 管理。
 
 ## 隔离联调如何连接
 
@@ -22,12 +28,13 @@ Agent 面向公网和内网服务器，每次启动都先请求 Server，再连�
 
 | 项目 | 当前进展 |
 | --- | --- |
-| [DN7-Agent](https://github.com/Digital-Network-7/DN7-Agent/blob/main/README.zh-CN.md) | 完成安装实例配对，上报设备状态，并连接 Server 指派的 Relay 待命。 |
+| [DN7-Agent](https://github.com/Digital-Network-7/DN7-Agent/blob/main/README.zh-CN.md) | 使用普通账号安装和验证更新，完成主机配对，向 Server 上报已授权的指标。 |
+| [DN7-Distribution](https://github.com/Digital-Network-7/DN7-Distribution/blob/main/README.zh-CN.md) | 分发安装程序和签名升级包，独立提供可信校时。设备更新无需访问 GitHub。 |
 | [DN7-WebApp](https://github.com/Digital-Network-7/DN7-WebApp/blob/main/README.zh-CN.md) | 管理设备与登录会话，复核主机指纹，使用多标签 SSH 终端、快捷指令和文件传输。 |
 | [DN7-Server](https://github.com/Digital-Network-7/DN7-Server/blob/main/README.zh-CN.md) | 管理账户、资产、会话授权、中继分配、个人套餐、用量与[个人邮箱](https://github.com/Digital-Network-7/DN7-Server/blob/main/docs/mail.zh-CN.md)。 |
 | [DN7-Relay](https://github.com/Digital-Network-7/DN7-Relay/blob/main/README.zh-CN.md) | 为授权的终端与传输任务连接 OpenSSH，执行限速、用量结算和会话撤销。 |
 | [DN7-MiniApp](https://github.com/Digital-Network-7/DN7-MiniApp/blob/main/README.zh-CN.md) | 开发移动端设备列表、终端和文件工具，通过 Node 对接本地服务验证客户端逻辑。 |
-| [DN7-Admin](https://github.com/Digital-Network-7/DN7-Admin/blob/main/README.zh-CN.md) | 在独立的管理控制台查看账户、运维权限、节点预算和审计事件。 |
+| [DN7-Admin](https://github.com/Digital-Network-7/DN7-Admin/blob/main/README.zh-CN.md) | 在独立的管理控制台查看账户、运维权限、Relay 认证与在线状态、节点预算和审计事件。 |
 | [DN7-Website](https://github.com/Digital-Network-7/DN7-Website/blob/main/README.zh-CN.md) | 浏览产品介绍，对比规划中的个人套餐。 |
 | [DN7-Core](https://github.com/Digital-Network-7/DN7-Core/blob/main/README.zh-CN.md) | 用共享协议、测试和样例核对 Rust 与 TypeScript 两端的行为。 |
 
