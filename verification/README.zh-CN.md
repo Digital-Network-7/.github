@@ -2,18 +2,18 @@
 
 [English](README.md) · **简体中文** · [项目导航](../profile/README.zh-CN.md)
 
-[stack.json](stack.json) 记录八个产品仓库的一组兼容提交。即使分支继续更新，也能按提交号复现这次验证。通过只代表下列本机场景可用，发布版本和生产验收另行管理。
+[stack.json](stack.json) 记录最近通过验证的一组产品提交。验证器也接受包含 DN7-Distribution 的候选清单，历史八库清单可继续用于复现旧结果。通过只代表下列本机场景可用，发布版本和生产验收另行管理。
 
 ## 核对本地源码
 
-将 `.github` 与清单里的八个 `DN7-*` 仓库放在同一父目录下。使用来源可信、历史完整的 Git 克隆，保留 Core 的附注标签 `v0.1.0-rc.1`。在本仓库根目录执行以下命令。
+将 `.github` 与所选清单里的全部 `DN7-*` 仓库放在同一父目录下。使用来源可信、历史完整的 Git 克隆，保留 Core 的附注标签 `v0.1.0-rc.1`。在本仓库根目录执行以下命令。
 
 ```sh
 python3 -B verification/test_verify.py
 python3 -B verification/verify.py --check
 ```
 
-如果八个项目在别处，可给验证脚本传入 `--sources /absolute/path/to/parent`。脚本只接受完整的 SHA-256 Git 提交号，直接核对本地对象，当前分支和未提交修改不会影响选择。它还会核对终端标签及其与当前 Core 的祖先关系，并确认当前 Server 的历史包含[用于第 13 版数据库的提交](https://github.com/Digital-Network-7/DN7-Server/commit/8c42d28360550d08948603475c96fc9c438df26e9bc11a479765be1904269a38)。此模式不联网拉取、不构建或运行应用测试。
+如果项目在别处，可给验证脚本传入 `--sources /absolute/path/to/parent`。提交号须为完整的小写十六进制。原有八库均要求 64 位，只有 DN7-Distribution 在本地使用 SHA-1 对象格式时才接受 40 位。脚本核对实际存储格式和锁定的 Git 对象，当前分支和未提交修改不会影响选择。它还会核对终端标签及其与当前 Core 的祖先关系，并确认当前 Server 的历史包含[用于第 13 版数据库的提交](https://github.com/Digital-Network-7/DN7-Server/commit/8c42d28360550d08948603475c96fc9c438df26e9bc11a479765be1904269a38)。此模式不联网拉取、不构建或运行应用测试。
 
 验证脚本根据完整提交号选择检查范围。下表为便于阅读使用短提交号。
 
@@ -22,8 +22,9 @@ python3 -B verification/verify.py --check
 | 原组合 Core `9cc2714`、Server `318377e`、Relay `b6db326`、Agent `94fa8d9` | 9 | 284 |
 | Core `e33aa6d` 的 Endpoints V1 与配套三端 | 10 | 400 |
 | 从 Core `c691e77` 起的 Snapshot V1 与配套三端 | 11 | 436 |
+| 从 Core `db70ace` 起的 Agent 发布包 V1、源站策略与 DN7-Distribution | 11 组及 HTTPS 回环联调 | 466 |
 
-两套扩展检查均核对 Endpoints V1 的提交历史，以及 Placement V2 与 Network V1 的源码及契约保持不变。三端各自的 `core.lock` 必须只有一条 `policy_commit`，与选定的 Core 提交完全一致。Snapshot V1 还核对 Endpoints V1 保持不变，并检查四个仓库的协议、测试材料与实现是否齐全。部分升级会在 `--check` 阶段失败，缺少文件不会切回旧流程。
+扩展检查均核对 Endpoints V1 的提交历史，以及 Placement V2 与 Network V1 的源码及契约保持不变。Snapshot V1 还核对 Endpoints V1 保持不变，发布包检查继续核对 Snapshot V1。只要 Core 已包含 Agent 发布包校验，或 Agent 已包含 `distribution_lab`，候选清单就需要加入 `DN7-Distribution`。Server、Relay、Agent 和 Distribution 的 `core.lock` 各自只允许一条 `policy_commit`，必须与 Core 完整提交号一致。缺少项目、锁不匹配或实现文件不完整会在 `--check` 阶段失败。
 
 ## 准备测试环境
 
@@ -43,7 +44,7 @@ python3 -B verification/verify.py --check
 python3 -B verification/verify.py --run
 ```
 
-[验证脚本](verify.py) 将指定提交取出到私有临时目录，拒绝符号链接和子模块，并让三个项目原有的 Core 准备脚本读取本次选定的本地历史。每个项目仍按自己的协议版本锁进行校验，当前构建共用全新的 Cargo 目标目录，旧版 Server 单独编译，以免覆盖同名程序。测试不会往开发工作区、本地分支或现有服务数据库写入数据。
+[验证脚本](verify.py) 将指定提交取出到私有临时目录，拒绝符号链接和子模块，并让各项目的 Core 准备脚本读取本次选定的本地历史。九库联验中，四个使用当前 Core 的项目完成准备后还要分别运行 `sh scripts/core.sh check`。当前构建共用全新的 Cargo 目标目录，旧版 Server 单独编译，以免覆盖同名程序。测试不会往开发工作区、本地分支或现有服务数据库写入数据。
 
 | 范围 | 通过时覆盖的内容 |
 | --- | --- |
@@ -51,6 +52,7 @@ python3 -B verification/verify.py --run
 | 私网申请接替（扩展） | 在回环环境发起真实的所有者申请，仅在第二台 Relay 完成待命证明后改派。按顺序核对原节点回执、旧撤销待确认期间新节点的独立回执，以及原节点恢复后新申请仍由接替节点承接。拒绝过期或跨节点回执。 |
 | 私有身份与 Agent 升级（扩展） | Server、Relay、Agent 服务及单独运行的私网、升级、诊断命令行测试合计增加 116 项必跑 Rust 结果。验证各角色独立 TLS 身份、端点代次、重启、安装修复与卸载、签名包、固定证书的时间源和镜像源、升级中断与回滚。离线测试私网实验、监控授权及升级脚本。 |
 | Snapshot V1 | 再增加 36 项必跑 Rust 用例和 4 项指定 Node 用例。核对 Rust 与 Node 双向互操作、所有者授权与响应格式、控制连接及路由绑定、超时、冷却、取消、回执与子进程准入。另有 8 项 Agent 实验脚本离线测试，核对可选响应格式、接口返回值和撤站、接替确认、恢复的顺序。 |
+| DN7-Distribution | 核对签名发布包、TLS 身份、独立时钟和设备本机架构限制，执行 13 项签名接替脚本离线测试。Agent 的 `distribution_lab` 仅启动本次构建的 `dn7-distribution`，在回环地址建立临时 HTTPS 服务。核对两种 Linux 架构的初装镜像和升级包、本机架构下载及验签，并确认目录不完整或版本冲突时拒绝提供服务。不会执行下载的测试镜像。 |
 | Server 与 Relay | 控制队列短时饱和、按控制代际查询计量份额、跨页私网申请、分项服务状态与默认 WSS 端口。必跑回归覆盖数据库忙、后台任务恢复、历史、告警及终端关闭与中断。验证第 13 版数据库停机备份、升至第 31 版及独立恢复。核验计量归档边界、租约跨月、跨批次提醒、旧邮件字符和文件创建核对。覆盖监控保留时间双重核验，时钟变动后的退役与续租、迟到计量修正、满目录暂存项和终端输入积压，回环 OpenSSH、SFTP、上传与下载限额、指纹撤回、计量中断与预算停流。 |
 | 监听和 SSH 登录名 | 在隔离的 Unix 测试进程中耗尽文件描述符，检查已有连接和资源恢复。重试满 30 秒仍失败时保留最初的错误。验证多字节 SSH 登录名在资产更新和受管连接中保持原值。 |
 | 接单与恢复 | 分别让终端和文件服务排空、用完最后一个名额。双方协商状态上报后，Server 暂停签发该角色的新票据，另一项仍可用，已有任务正常结算。检查管理台观测、上传发布前明确拒绝与结果未知的区别，以及查询期间丢失待命连接时的补查。 |

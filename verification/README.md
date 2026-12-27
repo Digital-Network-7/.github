@@ -2,18 +2,18 @@
 
 **English** · [简体中文](README.zh-CN.md) · [Project map](../profile/README.md)
 
-[stack.json](stack.json) names a compatible commit in each of the eight product repositories. Use this record to reproduce a result after a branch moves. A passing run establishes compatibility for the local scenarios below. Production readiness and release versions are tracked separately.
+[stack.json](stack.json) records the last verified combination of product commits. The verifier also accepts a candidate including DN7-Distribution. Keep the historical eight-repository manifests to reproduce older runs. A passing run establishes compatibility for the local scenarios below. Production readiness and release versions are tracked separately.
 
 ## Verify the source set
 
-Keep `.github` and the eight `DN7-*` clones listed in the lock under one parent. Use trusted, complete Git clones including the annotated Core tag `v0.1.0-rc.1`. From the root of this repository, run the following.
+Keep `.github` and all `DN7-*` clones listed in the chosen manifest under one parent. Use trusted, complete Git clones including the annotated Core tag `v0.1.0-rc.1`. From the root of this repository, run the following.
 
 ```sh
 python3 -B verification/test_verify.py
 python3 -B verification/verify.py --check
 ```
 
-Use `--sources /absolute/path/to/parent` if the project clones are elsewhere. The verifier accepts full SHA-256 Git commit IDs only. It checks local objects even if the working branch has moved or contains edits. The check verifies the terminal tag and its ancestry in Core. It also checks the [historical Server used for schema 13](https://github.com/Digital-Network-7/DN7-Server/commit/8c42d28360550d08948603475c96fc9c438df26e9bc11a479765be1904269a38) is an ancestor of the pinned Server. It does not fetch from the network, build code or run application tests.
+Use `--sources /absolute/path/to/parent` if the project clones are elsewhere. Use full lowercase Git commit IDs. The original eight repositories require 64 hexadecimal characters. Only DN7-Distribution can use 40 characters, and only when its clone stores SHA-1 objects. The verifier checks the actual storage format and reads the pinned local objects even if the working branch has moved or contains edits. It checks the terminal tag and its ancestry in Core and verifies that the pinned Server descends from the [historical Server used for schema 13](https://github.com/Digital-Network-7/DN7-Server/commit/8c42d28360550d08948603475c96fc9c438df26e9bc11a479765be1904269a38). This check does not fetch from the network, build code or run application tests.
 
 The verifier chooses the suite by full commit IDs. Abbreviations below identify the historical revisions.
 
@@ -22,8 +22,9 @@ The verifier chooses the suite by full commit IDs. Abbreviations below identify 
 | Original Core `9cc2714`, Server `318377e`, Relay `b6db326` and Agent `94fa8d9` together | 9 | 284 |
 | Endpoints V1 at Core `e33aa6d` with matching consumers | 10 | 400 |
 | Snapshot V1 from Core `c691e77` with matching consumers | 11 | 436 |
+| Agent release V1 and origin policy from Core `db70ace` with DN7-Distribution | 11 plus HTTPS loopback | 466 |
 
-Both extended suites require the Endpoints V1 history and unchanged Placement V2 and Network V1 contracts and sources. Each consumer's `core.lock` must contain one `policy_commit` matching the selected Core. Snapshot V1 also preserves Endpoints V1 and requires the protocol, fixtures and implementations in all four pinned trees. A partial upgrade fails `--check`. Removing files cannot select an older suite.
+Extended suites require Endpoints V1 history and unchanged Placement V2 and Network V1 contracts and sources. Snapshot V1 preserves Endpoints V1. The release suite also preserves Snapshot V1. If Core includes Agent release verification or Agent includes `distribution_lab`, add `DN7-Distribution` to the candidate. Server, Relay, Agent and Distribution each need one `policy_commit` in `core.lock` matching the full Core commit. A missing project, mismatched lock or incomplete implementation fails `--check`.
 
 ## Prepare a test machine
 
@@ -43,7 +44,7 @@ Complete any downloads before starting. The verifier uses file-only Git transpor
 python3 -B verification/verify.py --run
 ```
 
-The [runner](verify.py) checks out the pinned objects into new private directories, rejects symlinks and submodules, and points the three existing Core preparation scripts at the local pinned Core history. Each consumer verifies its own earlier or current protocol revision. Current builds share a fresh Cargo target directory. The historical Server uses a separate directory to avoid binary collisions. No developer checkout, local branch or existing service database is used for test writes.
+The [runner](verify.py) checks out pinned objects into new private directories, rejects symlinks and submodules, and directs each Core preparation script to the local pinned history. In the nine-repository run all four current consumers repeat `sh scripts/core.sh check` after preparation. Current builds share a fresh Cargo target directory. The historical Server uses a separate directory to avoid binary collisions. No developer checkout, local branch or existing service database is used for test writes.
 
 | Area | What a successful run covers |
 | --- | --- |
@@ -51,6 +52,7 @@ The [runner](verify.py) checks out the pinned objects into new private directori
 | Network request handover (extended) | A real owner request in the loopback lab moves only after the second Relay proves its standby. Require the first receiver's receipt, the successor's independent acknowledgment while the old withdrawal is pending, and a new request on the successor after recovery. Reject stale or cross-node receipts. |
 | Private identities and Agent updates (extended) | Require 116 additional Rust results across Server, Relay, the Agent service and separate private, update and diagnostic CLI runs. Check role-specific TLS, endpoint generations, restart, installation repair and removal, signed package verification, pinned clock and mirror fixtures, interruption and rollback. Run the private lab, monitoring consent and update scripts in offline test mode. |
 | Snapshot V1 | Require 36 more Rust cases and four named Node results. Check both directions of the Rust and Node exchange, exact owner consent and response profiles, binding to the active control and route, timeouts, cooldowns, cancellation, receipts and worker admission. Eight offline Agent lab tests cover the optional profile, owner responses and the order of withdrawal, successor proof and recovery. |
+| DN7-Distribution | Check signed packages, TLS identities, the independent clock and device architecture restrictions. Run 13 offline signed handover tests. The Agent's `distribution_lab` runs only the freshly built `dn7-distribution` with temporary HTTPS endpoints on loopback. Verify both Linux installation images and update packages, native download and signature checks, and rejection of incomplete or inconsistent catalogs. Downloaded fixtures are never executed. |
 | Server and Relay | Required regression cases for database contention, background recovery, history, alert transitions, terminal close and interruption. Back up a stopped schema 13 database, migrate to schema 31 and verify a separate restore. Also check saturated control queues, per-generation metering lookups, multi-page network requests, separate service readiness and the default WSS port. Sealed metering ranges, lease rollover, due notices beyond one maintenance batch, legacy mail labels and atomic transfer reconciliation. Paired clocks for history retention, surviving retirement across clock changes, renewal contention, late metering corrections, staged names in a full directory and bounded terminal input. Local OpenSSH and SFTP, upload and download limits, trust withdrawal, lost metering and budget stops. |
 | Listeners and SSH identity | Exhaust descriptors only in isolated Unix test processes, check existing connections and recovery, and require the original hard error if retries persist for 30 seconds. Check exact, multibyte SSH usernames across inventory revisions and managed connections. |
 | New task admission | Drain each role and exhaust its last permit separately. With negotiated status, the Server stops offering new tickets for that role, the other stays usable and existing work settles. Verify private operator observations, definitive prepublication failures, unresolved file outcomes and one fresh placement read after standby loss during a pending query. |

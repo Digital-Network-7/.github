@@ -13,8 +13,8 @@ from unittest import mock
 import verify
 
 
-def snapshot_tree(paths):
-    return b"".join(b"100644 blob " + b"f" * 64 + b"    40\t" + p.encode() + b"\0" for p in paths)
+def snapshot_tree(paths, width=64):
+    return b"".join(b"100644 blob " + b"f" * width + b"    40\t" + p.encode() + b"\0" for p in paths)
 
 
 def rust_results(label):
@@ -31,6 +31,11 @@ def node_results(prefix="#"):
 
 def snapshot_lab():
     return b"\n".join(f"{case} (__main__.TestSnapshots) ... ok".encode() for case in verify.SNAPSHOT_LAB)
+
+
+def signed_lab():
+    return b"\n".join(f"{case} (__main__.{suite}.{case}) ... ok".encode()
+                     for suite, cases in verify.SIGNED_LAB.items() for case in cases)
 
 
 class Verification(unittest.TestCase):
@@ -64,15 +69,32 @@ class Verification(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(verify.Failure):
                 self.parse({**self.pins, "DN7-Agent": value})
 
+    def test_only_the_ninth_repository_can_have_an_entire_sha1_commit_id(self):
+        for width in (40, 64):
+            nine = {"DN7-Distribution": "a" * width, **self.pins}
+            self.assertEqual(tuple(self.parse(nine)), verify.WITH_DISTRIBUTION)
+            for name in self.pins:
+                with self.subTest(name=name), self.assertRaises(verify.Failure):
+                    self.parse({**nine, name: "a" * 40})
+                with self.assertRaises(verify.Failure):
+                    self.parse({k: v for k, v in nine.items() if k != name})
+            with self.assertRaises(verify.Failure):
+                self.parse({**nine, "DN7-Packager": "a" * 40})
+        for bad in ("HEAD", "F" * 40, "f" * 39, "f" * 41, "a" * 63, "a" * 40 + "\n", False):
+            with self.subTest(value=bad), self.assertRaises(verify.Failure):
+                self.parse({**self.pins, "DN7-Distribution": bad})
+
     def test_no_parent_git_or_account_configuration(self):
         denied = ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG_KEY_0", "GIT_SSL_NO_VERIFY",
                   "SSH_AUTH_SOCK", "NODE_OPTIONS", "DN7_LIVE_SERVER", "DN7_ADMIN_PORT",
                   "VITE_DN7_RELAY_ALLOWLIST", "GITHUB_TOKEN", "DN7_BACKUP_BIN",
                   "DN7_PRIVATE_LAB", "DN7_UPDATE_LAB", "DN7_CHECK_USER_SERVICE",
-                  "DN7_SNAP_RUST_IN", "DN7_SNAP_RUST_OUT", "DN7_SNAP_TS_IN", "DN7_SNAP_TS_OUT")
+                  "DN7_SNAP_RUST_IN", "DN7_SNAP_RUST_OUT", "DN7_SNAP_TS_IN", "DN7_SNAP_TS_OUT",
+                  "DN7_DISTRIBUTION_BIN", "CARGO_TARGET_DIR", "DN7_UPDATE_DIGEST")
         with mock.patch.dict(os.environ, dict.fromkeys(denied, "inherited")):
             env = verify.prepare(self.root, verify.environment())
-        self.assertFalse(set(denied).intersection(env))
+        self.assertEqual(set(denied).intersection(env), {"CARGO_TARGET_DIR"})
+        self.assertEqual(env["CARGO_TARGET_DIR"], str(self.root / "target"))
         self.assertEqual(env["GIT_ALLOW_PROTOCOL"], "file")
         self.assertEqual(Path(env["HOME"]).parent, self.root)
         self.assertEqual(Path(env["CARGO_TARGET_DIR"]).parent, self.root)
@@ -80,7 +102,11 @@ class Verification(unittest.TestCase):
         self.assertEqual(env["NPM_CONFIG_OFFLINE"], "true")
 
     def test_each_required_regression_must_run_and_pass(self):
-        counts = {k: len(v) for k, v in verify.REGRESSIONS.items()}
+        additions = {"Core / distribution": 12, "Agent / distribution": 1,
+                     "Distribution": 14, "Agent / distribution_lab": 3}
+        for name, count in additions.items():
+            self.assertEqual(len(verify.REGRESSIONS[name]), count)
+        counts = {k: len(v) for k, v in verify.REGRESSIONS.items() if k not in additions}
         self.assertEqual(sum(v for k, v in counts.items() if "/" not in k), 284)
         self.assertEqual(sum(v for k, v in counts.items() if "/ snapshot" not in k), 400)
         self.assertEqual(sum(counts.values()), 436)
@@ -189,12 +215,14 @@ class Verification(unittest.TestCase):
             (self.root / ("DN7-" + name) / ".git").mkdir(parents=True)
 
         def git(repo, env, *args):
+            if args == ("rev-parse", "--show-object-format=storage"):
+                return b"sha256"
             if args[:2] == ("rev-parse", "--verify") and args[-1].endswith("^{commit}"):
                 ref = args[-1][:-len("^{commit}")]
                 return (verify.BASE if ref == verify.TAG else ref).encode()
             if args[0] == "cat-file":
                 return b"policy_commit=" + pins["Core"].encode()
-            if args[0] == "ls-tree" and pins["Core"] == verify.SNAPSHOTS_1:
+            if args[:2] == ("ls-tree", "-rlz") and pins["Core"] == verify.SNAPSHOTS_1:
                 return snapshot_tree(args[4:])
             return b""
 
@@ -273,6 +301,112 @@ class Verification(unittest.TestCase):
                         self.assertRaisesRegex(verify.Failure, name):
                     verify.snapshot_sources(repos, pins, self.env)
 
+    def test_release_trees_and_policy_cannot_be_partially_upgraded(self):
+        pins = dict(self.parse(self.pins), Distribution="c" * 40, Core=verify.RELEASE_ORIGINS)
+        repos = {name: self.root / name for name in pins}
+        sources = {name: snapshot_tree(paths, len(pins[name]))
+                   for name, paths in verify.DISTRIBUTION_FILES.items()}
+        lock = b"policy_commit=" + pins["Core"].encode()
+        policy = lock
+
+        def git(repo, env, *args):
+            if args[0] == "cat-file":
+                self.assertEqual(repo, repos["Distribution"])
+                self.assertEqual(args[1:], ("blob", pins["Distribution"] + ":core.lock"))
+                return policy
+            if args[0] == "ls-tree":
+                marker = "Distribution" not in pins
+                paths = verify.DISTRIBUTION_MARKERS if marker else verify.DISTRIBUTION_FILES
+                self.assertEqual(args[1:], ("-rz" if marker else "-rlz", pins[repo.name],
+                                           "--", *paths[repo.name]))
+                return sources[repo.name]
+            self.assertIn(args[0], ("diff", "merge-base"))
+            return b""
+
+        with mock.patch.object(verify, "git", side_effect=git) as run:
+            verify.distribution_sources(repos, pins, self.env)
+            self.assertIn(("merge-base", "--is-ancestor", verify.RELEASE_ORIGINS, pins["Core"]),
+                          [c.args[2:] for c in run.call_args_list])
+            self.assertTrue(any("contracts/snapshots/v1" in c.args for c in run.call_args_list))
+            for name, required in verify.DISTRIBUTION_FILES.items():
+                width = len(pins[name])
+                for path in required:
+                    files = snapshot_tree((p for p in required if p != path), width)
+                    with self.subTest(name=name, path=path), mock.patch.dict(sources, {name: files}), \
+                            self.assertRaisesRegex(verify.Failure, name):
+                        verify.distribution_sources(repos, pins, self.env)
+                for files in (snapshot_tree(required, 40 if width == 64 else 64),
+                              sources[name].replace(b"100644", b"120000", 1),
+                              sources[name].replace(b"40\t", b"0\t", 1)):
+                    with mock.patch.dict(sources, {name: files}), self.assertRaisesRegex(verify.Failure, name):
+                        verify.distribution_sources(repos, pins, self.env)
+            for policy in (b"", lock[:-24], lock + b"\n" + lock,
+                           b"policy_commit=" + verify.SNAPSHOTS_1.encode()):
+                with self.assertRaisesRegex(verify.Failure, "Distribution must lock"):
+                    verify.distribution_sources(repos, pins, self.env)
+            policy = lock
+            with mock.patch.dict(pins, {"Distribution": "b" * 64}), \
+                    mock.patch.dict(sources, {"Distribution": snapshot_tree(verify.DISTRIBUTION_FILES["Distribution"])}):
+                verify.distribution_sources(repos, pins, self.env)
+            with mock.patch.dict(pins, {"Core": verify.ENDPOINTS_1}), \
+                    self.assertRaisesRegex(verify.Failure, "Snapshot V1"):
+                verify.distribution_sources(repos, pins, self.env)
+            del pins["Distribution"]
+            sources = dict.fromkeys(sources, b"")
+            for name, required in verify.DISTRIBUTION_MARKERS.items():
+                for path in required:
+                    with mock.patch.dict(sources, {name: snapshot_tree([path])}), \
+                            self.assertRaisesRegex(verify.Failure, "requires a pinned DN7-Distribution"):
+                        verify.distribution_sources(repos, pins, self.env)
+            verify.distribution_sources(repos, pins, self.env)
+
+    def test_distribution_checkout_uses_only_the_repository_storage_format(self):
+        for storage, width in (("sha1", 40), ("sha256", 64)):
+            root = self.root / storage
+            source = root / "DN7-Distribution"
+            source.mkdir(parents=True)
+            verify.git(source, self.env, "init", "--quiet", "--object-format=" + storage)
+            (source / "readme").write_text("pinned")
+            verify.git(source, self.env, "add", "readme")
+            verify.git(source, self.env, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                       "commit", "--quiet", "-m", "fixture")
+            sha = verify.git(source, self.env, "rev-parse", "HEAD").decode()
+            self.assertEqual(len(sha), width)
+            # A 40-character prefix of a real SHA-256 object stays invalid.
+            other = sha[:40] if width == 64 else sha + "0" * 24
+            with self.assertRaisesRegex(verify.Failure, "object format"):
+                verify.preflight(root, {"Distribution": other}, self.env)
+            (source / "readme").write_text("modified")
+            dest = root / "temp"
+            dest.mkdir()
+            copy = verify.checkout(dest, "Distribution", source, sha, self.env)
+            self.assertEqual(verify.git(copy, self.env, "rev-parse", "--show-object-format=storage"),
+                             storage.encode())
+            self.assertEqual(verify.git(copy, self.env, "rev-parse", "HEAD"), sha.encode())
+            self.assertEqual((copy / "readme").read_text(), "pinned")
+            self.assertEqual((source / "readme").read_text(), "modified")
+
+    def test_distribution_uses_the_same_offline_core_and_checks_every_current_consumer(self):
+        for count in (8, 9):
+            pins = self.parse(self.pins)
+            if count == 9:
+                pins["Distribution"] = "f" * 40
+            repos = {name: self.root / name for name in pins}
+            with mock.patch.object(verify, "checkout", side_effect=lambda root, n, *_: root / n), \
+                    mock.patch.object(verify, "invoke") as run:
+                verify.materialize(self.root, repos, pins, self.env)
+            required = [("Server", "prepare"), ("Server-13", "prepare"),
+                        ("Relay", "prepare"), ("Agent", "prepare")]
+            if count == 9:
+                required = [(name, verb) for name in ("Server", "Server-13", "Relay", "Agent", "Distribution")
+                            for verb in (("prepare",) if name == "Server-13" else ("prepare", "check"))]
+            self.assertEqual([(c.args[1].name, c.args[-1]) for c in run.call_args_list], required)
+            for call in run.call_args_list:
+                self.assertEqual(call.args[3:5], ("sh", "scripts/core.sh"))
+                self.assertEqual(call.args[2]["GIT_ALLOW_PROTOCOL"], "file")
+                self.assertEqual(call.args[2]["GIT_CONFIG_KEY_0"], "url." + repos["Core"].as_uri() + ".insteadOf")
+                self.assertEqual(call.args[2]["GIT_CONFIG_VALUE_0"], verify.UPSTREAM)
+
     def test_both_snapshot_directions_require_rust_and_node_evidence(self):
         rust = rust_results("Core / snapshots")
         node = node_results()
@@ -309,7 +443,7 @@ class Verification(unittest.TestCase):
     def test_two_receivers_and_the_new_request_need_independent_evidence(self):
         marks = verify.NOTICE_MARKERS
         self.assertEqual(len(marks), 3)
-        for expected in (marks, (verify.UPDATE_LAUNCHER,)):
+        for expected in (marks, (verify.UPDATE_LAUNCHER,), (verify.DISTRIBUTION_MARKER,)):
             verify.require_steps("fixture", b"\n".join(expected), expected)
             for lines in (expected[1:], expected[:-1], (*expected, expected[0]),
                           (*expected, b"private text"), verify.FAILOVER_MARKERS):
@@ -399,6 +533,100 @@ class Verification(unittest.TestCase):
         self.assertEqual([c.args[0] for c in run.call_args_list if c.kwargs.get("include_stderr")],
                          ["Agent / offline snapshots"])
 
+        nine = dict(trees, Distribution=self.root / "Distribution")
+        with mock.patch.object(verify, "invoke", side_effect=evidence) as run, \
+                mock.patch.object(verify, "backups"), mock.patch.object(verify, "distribution_checks") as checks, \
+                contextlib.redirect_stdout(io.StringIO()):
+            for options in ({}, {"original": True}):
+                with self.assertRaises(verify.Failure):
+                    verify.rust(nine, env, **options)
+            run.assert_not_called()
+            outputs["Core / distribution"] = b""
+            with self.assertRaisesRegex(verify.Failure, "Core / distribution"):
+                verify.rust(nine, env, snapshots=True)
+            outputs["Core / distribution"] = rust_results("Core / distribution")
+            with self.assertRaisesRegex(verify.Failure, "Agent / distribution"):
+                verify.rust(nine, env, snapshots=True)
+            checks.assert_not_called()
+            outputs["Agent / tests"] += b"\n" + rust_results("Agent / distribution")
+            run.reset_mock()
+            verify.rust(nine, env, snapshots=True)
+            checks.assert_called_once_with(nine, env)
+            self.assertEqual([c.args[3:] for c in run.call_args_list], latest)
+
+    def test_offline_signed_handover_checks_require_all_classes_and_exact_successes(self):
+        report = signed_lab()
+        self.assertEqual(len(report.splitlines()), 13)
+        verify.require_lab_cases(report, verify.SIGNED_LAB)
+        for line in report.splitlines():
+            case = line.split()[0]
+            short = line.replace(b"." + case + b")", b")")
+            verify.require_lab_cases(report.replace(line, short), verify.SIGNED_LAB)
+            for replacement in (b"", line + b"\n" + line, line.replace(b"... ok", b"... skipped"),
+                                line.replace(b"__main__.", b"__other__.")):
+                with self.assertRaisesRegex(verify.Failure, case.decode()):
+                    verify.require_lab_cases(report.replace(line, replacement), verify.SIGNED_LAB)
+
+    def test_distribution_run_accepts_only_a_new_local_build_and_complete_results(self):
+        trees = {name: self.root / name for name in verify.WITH_DISTRIBUTION}
+        env = verify.prepare(self.root.resolve(), self.env)
+        binary = Path(env["CARGO_TARGET_DIR"]) / "debug" / "dn7-distribution"
+        binary.parent.mkdir(parents=True)
+        outputs = {"Agent / offline signed handover": signed_lab(),
+                   "Agent / distribution_lab": rust_results("Agent / distribution_lab"),
+                   "Distribution": rust_results("Distribution"),
+                   "Distribution / Agent loopback": verify.DISTRIBUTION_MARKER}
+
+        def evidence(label, path, settings, *args, **options):
+            if label == "Distribution / build":
+                if mode == "link":
+                    binary.symlink_to(self.root / "absent")
+                elif mode == "directory":
+                    binary.mkdir()
+                elif mode != "missing":
+                    binary.write_bytes(b"inert fixture")
+                    binary.chmod(0o700 if mode == "elevated" else mode)
+                return
+            self.assertTrue(options["capture"])
+            if label == "Agent / offline signed handover":
+                self.assertTrue(options["include_stderr"])
+            self.assertEqual(settings["CARGO_NET_OFFLINE"], "true")
+            return outputs[label]
+
+        with mock.patch.object(verify, "invoke", side_effect=evidence) as run, \
+                contextlib.redirect_stdout(io.StringIO()):
+            for mode in ("link", "directory", "missing", 0o600, 0o777, "elevated"):
+                run.reset_mock()
+                # Model set-ID metadata without setting special permissions on disk.
+                elevated = mock.patch.object(Path, "lstat", return_value=mock.Mock(st_mode=0o104700))
+                with self.subTest(mode=mode), (elevated if mode == "elevated" else contextlib.nullcontext()), \
+                        self.assertRaisesRegex(verify.Failure, "executable"):
+                    verify.distribution_checks(trees, env)
+                self.assertFalse(any("run" in c.args for c in run.call_args_list))
+                if mode == "directory":
+                    binary.rmdir()
+                else:
+                    binary.unlink(missing_ok=True)
+            mode = 0o700
+            for label in outputs:
+                with mock.patch.dict(outputs, {label: b"private text"}), self.assertRaises(verify.Failure) as failure:
+                    verify.distribution_checks(trees, env)
+                self.assertNotIn("private text", str(failure.exception))
+                binary.unlink(missing_ok=True)
+            run.reset_mock()
+            verify.distribution_checks(trees, env)
+            example = ("--frozen", "-p", "dn7-agent-local", "--example", "distribution_lab")
+            commands = [(c.args[1].name, c.args[3:]) for c in run.call_args_list]
+            self.assertEqual(commands, [
+                ("Agent", ("python3", "-I", "-B", "-S", "tools/local/lab/private/test_signed.py", "-v")),
+                ("Distribution", ("cargo", "test", "--frozen")),
+                ("Agent", ("cargo", "test", *example)),
+                ("Distribution", ("cargo", "build", "--frozen", "--bin", "dn7-distribution")),
+                ("Agent", ("cargo", "run", *example, "--", binary)),
+            ])
+            with self.assertRaisesRegex(verify.Failure, "fresh private"):
+                verify.distribution_checks(trees, env)
+
     def test_placement_versions_have_distinct_compatibility_runs(self):
         trees = {name: self.root / name for name in verify.NAMES}
         env = dict(self.env, CARGO_TARGET_DIR=str(self.root / "target"))
@@ -481,7 +709,10 @@ class Verification(unittest.TestCase):
         core = self.root / "DN7-Core"
         core.mkdir()
         (core / ".git").mkdir()
-        with mock.patch.object(verify, "git", return_value=b"a" * 64):
+        def wrong_tag(repo, env, *args):
+            return b"sha256" if args[-1] == "--show-object-format=storage" else b"a" * 64
+
+        with mock.patch.object(verify, "git", side_effect=wrong_tag):
             with self.assertRaisesRegex(verify.Failure, "tag moved"), contextlib.redirect_stdout(io.StringIO()):
                 verify.preflight(self.root, {"Core": "a" * 64}, self.env)
 

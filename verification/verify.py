@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,7 @@ import time
 
 HERE = Path(__file__).resolve().parent
 NAMES = ("Core", "Server", "Relay", "Agent", "WebApp", "Admin", "Website", "MiniApp")
+WITH_DISTRIBUTION = (*NAMES, "Distribution")
 TAG = "refs/tags/v0.1.0-rc.1"
 SCHEMA_13 = "8c42d28360550d08948603475c96fc9c438df26e9bc11a479765be1904269a38"
 BASE = "646b66636c5830730f5f8c85bf37d4353b3d3d95e4492fb0bf526b93d5f6f147"
@@ -20,6 +22,36 @@ PLACEMENT_1 = "2d01779f8bf4a9b5fdf5caefab937c5265062c0201f015a2fe2486b76b39d257"
 UPSTREAM = "https://github.com/Digital-Network-7/DN7-Core.git"
 ENDPOINTS_1 = "e33aa6d71ebed7e53d7ee2ac039524ac817a41dbfcee2e29e9a9c7ff0e8752aa"
 SNAPSHOTS_1 = "c691e773032c5c35c534e47af4f4bd28a4226c7559a90234f3b7a52948e10a04"
+RELEASE_ORIGINS = "db70acef4b557cb54454d3b484c4934e5dd9e5a63bbebc16ba5301eedaa5cce9"
+
+# A new Core package reader or its Agent interoperability lab requires the
+# complete nine-repository lock. Probe only pinned trees, never local edits.
+DISTRIBUTION_MARKERS = {
+    "Core": ("crates/dn7-protocol/src/releases/agent_v1/mod.rs",
+             "crates/dn7-policy/src/identity/origin.rs"),
+    "Agent": ("tools/local/examples/distribution_lab.rs",),
+}
+DISTRIBUTION_FILES = {
+    "Core": (
+        *DISTRIBUTION_MARKERS["Core"], "crates/dn7-protocol/src/releases/mod.rs",
+        "crates/dn7-protocol/src/releases/agent_v1/elf.rs",
+        "crates/dn7-protocol/src/releases/agent_v1/manifest.rs",
+        "crates/dn7-protocol/src/releases/agent_v1/package.rs",
+        "crates/dn7-protocol/tests/agent_release_v1.rs",
+        "crates/dn7-policy/src/identity/origin/tests.rs",
+    ),
+    "Agent": (
+        *DISTRIBUTION_MARKERS["Agent"], "tools/local/lab/distribution/fixture.rs",
+        "tools/local/lab/distribution/process.rs", "tools/local/lab/private/signed.py",
+        "tools/local/lab/private/test_signed.py", "src/update/tests.rs",
+        "src/update/manifest.rs", "src/update/source.rs",
+    ),
+    "Distribution": (
+        "src/main.rs", "src/tls.rs", "src/settings.rs", "src/http.rs", "src/service.rs",
+        "src/clock.rs", "src/pacing.rs", "src/files.rs", "src/tls/tests.rs",
+        "core.lock", "Cargo.toml", "Cargo.lock", "build.rs", "scripts/core.sh",
+    ),
+}
 
 # Paths introduced by Snapshot V1. The dependency-only consumer commits
 # must not count as implementations. Inspect pinned Git trees, never HEAD.
@@ -97,17 +129,29 @@ def unique(pairs):
     return fields
 
 
+def object_format(name, sha):
+    if isinstance(sha, str):
+        if re.fullmatch("[0-9a-f]{64}", sha):
+            return "sha256"
+        if name == "Distribution" and re.fullmatch("[0-9a-f]{40}", sha):
+            return "sha1"
+    raise Failure(name + " needs a full lowercase Git commit ID in its repository format")
+
+
 def read_lock(path):
     try:
         pins = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
     except (ValueError, OSError) as exc:
         raise Failure("cannot read stack.json") from exc
-    if not isinstance(pins, dict) or set(pins) != {"DN7-" + name for name in NAMES}:
-        raise Failure("expected exactly eight DN7 repositories")
-    for value in pins.values():
-        if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value):
-            raise Failure("expected a full lowercase SHA-256 Git commit ID")
-    return {name: pins["DN7-" + name] for name in NAMES}
+    if not isinstance(pins, dict):
+        raise Failure("expected a DN7 repository mapping")
+    names = WITH_DISTRIBUTION if "DN7-Distribution" in pins else NAMES
+    if set(pins) != {"DN7-" + name for name in names}:
+        raise Failure("expected the eight original DN7 repositories and, for release stacks, Distribution")
+    selected = {name: pins["DN7-" + name] for name in names}
+    for name, sha in selected.items():
+        object_format(name, sha)
+    return selected
 
 
 def environment():
@@ -198,6 +242,45 @@ def git(cwd, env, *args):
                   capture=True, seconds=90)
 
 
+def check_core_pin(name, repo, pins, env):
+    lock = git(repo, env, "cat-file", "blob", pins[name] + ":core.lock")
+    policies = [line for line in lock.splitlines() if line.startswith(b"policy_commit=")]
+    if policies != [b"policy_commit=" + pins["Core"].encode()]:
+        raise Failure(name + " must lock the selected Core policy commit exactly once")
+
+
+def require_sources(name, revision, rows, paths, suite):
+    width = 40 if object_format(name, revision) == "sha1" else 64
+    entry = rb"100(?:644|755) blob [0-9a-f]{%d} +[1-9][0-9]*" % width
+    found = set()
+    for row in rows.split(b"\0"):
+        if not row:
+            continue
+        meta, _, path = row.partition(b"\t")
+        # A symlink, submodule or empty file cannot satisfy a source gate.
+        if re.fullmatch(entry, meta):
+            found.add(path)
+    if found != {path.encode() for path in paths}:
+        raise Failure(name + " incomplete " + suite + " implementation or tests")
+
+
+def distribution_sources(repos, pins, env):
+    if "Distribution" not in pins:
+        for name, markers in DISTRIBUTION_MARKERS.items():
+            if git(repos[name], env, "ls-tree", "-rz", pins[name], "--", *markers):
+                raise Failure(name + " requires a pinned DN7-Distribution")
+        return
+    if not snapshot_rust(pins):
+        raise Failure("Distribution requires the Snapshot V1 and signed release checks")
+    git(repos["Core"], env, "merge-base", "--is-ancestor", RELEASE_ORIGINS, pins["Core"])
+    git(repos["Core"], env, "diff", "--quiet", "--no-ext-diff", SNAPSHOTS_1, pins["Core"], "--",
+        "crates/dn7-protocol/src/snapshots", "contracts/snapshots/v1")
+    check_core_pin("Distribution", repos["Distribution"], pins, env)
+    for name, paths in DISTRIBUTION_FILES.items():
+        rows = git(repos[name], env, "ls-tree", "-rlz", pins[name], "--", *paths)
+        require_sources(name, pins[name], rows, paths, "Agent distribution")
+
+
 def snapshot_sources(repos, pins, env):
     enabled = snapshot_rust(pins)
     if enabled:
@@ -209,25 +292,13 @@ def snapshot_sources(repos, pins, env):
         paths = snapshot_paths(name, enabled)
         repo, revision = repos[name], pins[name]
         if name != "Core":
-            lock = git(repo, env, "cat-file", "blob", revision + ":core.lock")
-            policies = [line for line in lock.splitlines() if line.startswith(b"policy_commit=")]
-            if policies != [b"policy_commit=" + pins["Core"].encode()]:
-                raise Failure(name + " must lock the selected Core policy commit exactly once")
+            check_core_pin(name, repo, pins, env)
         rows = git(repo, env, "ls-tree", "-rlz", revision, "--", *paths)
         if not enabled:
             if rows:
                 raise Failure(name + " includes Snapshot V1 files with the pre-snapshot Core")
             continue
-        found = set()
-        for row in rows.split(b"\0"):
-            if not row:
-                continue
-            meta, _, path = row.partition(b"\t")
-            # A symlink, submodule or empty file cannot satisfy a source gate.
-            if re.fullmatch(rb"100(?:644|755) blob [0-9a-f]{64} +[1-9][0-9]*", meta):
-                found.add(path)
-        if found != {path.encode() for path in paths}:
-            raise Failure(name + " incomplete Snapshot V1 implementation or tests")
+        require_sources(name, revision, rows, paths, "Snapshot V1")
 
 
 def preflight(sources, pins, env):
@@ -236,6 +307,8 @@ def preflight(sources, pins, env):
         repo = sources / ("DN7-" + name)
         if not (repo / ".git").exists():
             raise Failure("missing clone for DN7-" + name)
+        if git(repo, env, "rev-parse", "--show-object-format=storage") != object_format(name, sha).encode():
+            raise Failure(name + " object format does not match the pin")
         if git(repo, env, "rev-parse", "--verify", sha + "^{commit}") != sha.encode():
             raise Failure(name + " commit does not match")
         repos[name] = repo.resolve()
@@ -258,14 +331,16 @@ def preflight(sources, pins, env):
             "contracts/placement/v2", "crates/dn7-protocol/src/network/v1.rs",
             "crates/dn7-protocol/src/network/v1", "contracts/network/v1")
         snapshot_sources(repos, pins, env)
+    distribution_sources(repos, pins, env)
     git(repos["Server"], env, "merge-base", "--is-ancestor", SCHEMA_13, pins["Server"])
     return repos
 
 
 def checkout(root, name, source, sha, env):
+    storage = object_format(name, sha)
     dest = root / ("DN7-" + name)
     dest.mkdir()
-    git(dest, env, "init", "--quiet", "--initial-branch=verify", "--object-format=sha256")
+    git(dest, env, "init", "--quiet", "--initial-branch=verify", "--object-format=" + storage)
     refs = [sha + ":refs/heads/main"]
     if name == "Core":
         refs.append(TAG + ":" + TAG)
@@ -294,8 +369,13 @@ def materialize(root, repos, pins, env):
     # verified history is visible through the configured upstream URL.
     local = dict(env, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="url." + trees["Core"].as_uri()
                  + ".insteadOf", GIT_CONFIG_VALUE_0=UPSTREAM)
-    for name in ("Server", "Server-13", "Relay", "Agent"):
+    consumers = ("Server", "Server-13", "Relay", "Agent")
+    if "Distribution" in trees:
+        consumers += ("Distribution",)
+    for name in consumers:
         invoke(name + " / locked Core", trees[name], local, "sh", "scripts/core.sh", "prepare")
+        if "Distribution" in trees and name != "Server-13":
+            invoke(name + " / offline Core", trees[name], local, "sh", "scripts/core.sh", "check")
     return trees
 
 
@@ -796,6 +876,44 @@ REGRESSIONS = {
         "tests::snapshot_flags_are_explicit_and_independent_of_network_notices",
         "tests::snapshot_lab_requires_both_approvals_both_relays_and_device_consent",
     ),
+    "Core / distribution": (
+        "releases::agent_v1::package::tests::both_time_bounds_are_exact_and_the_host_has_no_client_reference_age_limit",
+        "releases::agent_v1::package::tests::a_clock_change_can_only_shorten_the_window_and_never_revive_an_invalid_copy",
+        "both_targets_bind_the_original_manifest_digest_and_return_the_exact_image",
+        "image_preflight_cannot_replace_both_signatures_length_and_digest_checks",
+        "channel_product_protocol_and_three_part_version_are_pinned",
+        "manifest_and_image_boundaries_reject_ambiguous_or_oversized_input",
+        "static_elf_requires_the_signed_machine_and_a_file_backed_executable_entry",
+        "authentication_checks_signed_duration_but_only_distribution_checks_host_time",
+        "identity::origin::tests::addresses_keep_the_literal_origin_policy",
+        "identity::origin::tests::a_local_name_must_be_a_canonical_multi_label_dns_name",
+        "identity::origin::tests::both_public_keys_are_borrowed_and_the_stricter_times_win",
+        "identity::origin::tests::wrong_roles_invalid_keys_and_malformed_dates_are_policy_errors",
+    ),
+    "Agent / distribution": (
+        "update::tests::distribution_can_validate_the_other_linux_build_but_local_admission_cannot",
+    ),
+    "Agent / distribution_lab": (
+        "process::curl_view_requires_one_length_and_the_exact_entity",
+        "tests::only_one_local_executable_is_accepted",
+        "tests::synthetic_profiles_are_private_distinct_and_compatible_with_agent_trust",
+    ),
+    "Distribution": (
+        "clock::tests::wall_reversals_and_large_steps_latch_the_clock_closed",
+        "files::tests::strict_profile_directory",
+        "http::tests::fixed_routes_and_nonce",
+        "http::tests::strict_request",
+        "http::tests::fragment_and_limit",
+        "settings::tests::strict_profiles",
+        "pacing::tests::initial_and_update_bytes_share_one_budget_without_idle_credit",
+        "pacing::tests::impossible_budgets_fail_before_listening",
+        "tls::tests::full_tls13_handshakes_only_serve_the_pinned_leaf_with_http11_or_no_alpn",
+        "tls::tests::the_origin_rejects_missing_or_other_sni_and_unsupported_alpn",
+        "tls::tests::expiry_stops_an_idle_handshake_even_without_incoming_bytes",
+        "tls::tests::the_listener_address_and_certificate_window_bind_each_handshake",
+        "tls::tests::startup_requires_the_pinned_agents_profile_and_a_verified_direct_leaf",
+        "tls::tests::accepts_only_one_matching_pkcs8_and_excludes_both_tls_keys_from_package_signing",
+    ),
 }
 
 
@@ -847,13 +965,41 @@ SNAPSHOT_LAB = (
 )
 
 
-def require_snapshot_lab(output):
+SIGNED_LAB = {
+    "SignedBundle": (
+        "test_exact_signed_archive_and_every_attestation_are_required",
+        "test_packed_observers_import_without_the_checkout",
+        "test_unapproved_context_mismatch_and_altered_bytes_never_enter_the_namespace",
+        "test_signed_mode_rejects_a_bare_agent_issuer_or_notice_mode",
+    ),
+    "Continuity": (
+        "test_only_the_expected_fixture_inodes_may_listen",
+        "test_only_confirmed_test_builds_qualify",
+        "test_pre_open_floor_can_lag_publication_until_the_next_dial",
+        "test_only_the_two_configured_placements_and_exact_progression_qualify",
+        "test_trial_requires_the_real_candidate_healthy_interval_exit_and_bounded_receipt",
+        "test_observer_only_accepts_an_explicit_pair_of_ids_for_the_signed_baseline",
+        "test_real_pairing_files_survive_trial_epoch_advance_and_both_worker_pins_are_observed",
+    ),
+    "ReadAfterUpgrade": (
+        "test_the_coordinator_keeps_the_original_disabled_check_and_requires_a_confirmed_upgrade",
+        "test_renewed_consent_requires_a_new_response_and_exactly_one_more_successor_receipt",
+    ),
+}
+
+
+def require_lab_cases(output, classes):
     # unittest writes to stderr. Accept both the short and fully qualified
     # display forms, and only successful methods from this precise test class.
-    for case in SNAPSHOT_LAB:
-        pattern = rf"^{case} \(__main__\.TestSnapshots(?:\.{case})?\) \.\.\. (.+)$"
-        if re.findall(pattern.encode(), output, re.M) != [b"ok"]:
-            raise Failure("Agent / missing or ambiguous offline result " + case)
+    for suite, cases in classes.items():
+        for case in cases:
+            pattern = rf"^{case} \(__main__\.{suite}(?:\.{case})?\) \.\.\. (.+)$"
+            if re.findall(pattern.encode(), output, re.M) != [b"ok"]:
+                raise Failure("Agent / missing or ambiguous offline result " + case)
+
+
+def require_snapshot_lab(output):
+    require_lab_cases(output, {"TestSnapshots": SNAPSHOT_LAB})
 
 
 def monitor_fixture(env):
@@ -869,11 +1015,15 @@ def standby_fixture(env):
 
 
 def rust(trees, env, *, original=False, snapshots=False):
-    if original and snapshots:
+    distribution = "Distribution" in trees
+    if (original and snapshots) or (distribution and not snapshots):
         raise Failure("inconsistent Rust verification suites")
     core = trees["Core"]
-    invoke("Core / all features", core, env, "cargo", "test", "--workspace",
-           "--all-features", "--frozen")
+    if distribution:
+        rust_cases("Core / distribution", core, env, "--workspace", "--all-features", "--frozen")
+    else:
+        invoke("Core / all features", core, env, "cargo", "test", "--workspace",
+               "--all-features", "--frozen")
     invoke("Core / manifest consistency", core, env, "sh", "scripts/test-consumer.sh")
     invoke("Core / transfer size limits", core, env, "sh", "contracts/limits/test-transfer.sh")
     for part in ("", "agent/", "transfer/", "route/", "metering/", "host-keys/", "placement/", "network/"):
@@ -910,6 +1060,8 @@ def rust(trees, env, *, original=False, snapshots=False):
             require_regressions(name + " / private", result)
         if snapshots:
             require_regressions(name + " / snapshots", result)
+        if distribution and name == "Agent":
+            require_regressions("Agent / distribution", result)
         print("Passed ", name, "workspace and required regressions", flush=True)
         invoke(name + " / build", trees[name], env, "cargo", "build", "--frozen", *args)
     backups(trees, env)
@@ -925,6 +1077,8 @@ def rust(trees, env, *, original=False, snapshots=False):
            "python3", "-B", "tools/local/lab/test_ports.py")
     if not original:
         agent_checks(trees["Agent"], env, snapshots=snapshots)
+    if distribution:
+        distribution_checks(trees, env)
     invoke("Relay / measurement checks", trees["Relay"], env,
            "python3", "-B", "tools/lab/load/test_local.py")
 
@@ -935,11 +1089,55 @@ NOTICE_MARKERS = (
     b"A new request used the confirmed replacement. No forwarding was granted.",
 )
 UPDATE_LAUNCHER = b"Passed isolated update launcher checks."
+DISTRIBUTION_MARKER = b"DN7-Distribution passed both isolated Agent interoperability scenarios."
 
 
 def require_steps(label, output, expected):
     if tuple(output.splitlines()) != expected:
         raise Failure(label + " missing or ambiguous verification evidence")
+
+
+def rust_cases(label, tree, env, *options):
+    print("Running", label, flush=True)
+    result = invoke(label, tree, dict(env, CARGO_TERM_COLOR="never"), "cargo", "test",
+                    *options, capture=True)
+    require_regressions(label, result)
+    print("Passed ", label, flush=True)
+
+
+def distribution_checks(trees, env):
+    agent, distribution = trees["Agent"], trees["Distribution"]
+    label = "Agent / offline signed handover"
+    print("Running", label, flush=True)
+    result = invoke(label, agent, env, "python3", "-I", "-B", "-S",
+                    "tools/local/lab/private/test_signed.py", "-v", capture=True, include_stderr=True)
+    require_lab_cases(result, SIGNED_LAB)
+    print("Passed ", label, flush=True)
+
+    # This private target was created by prepare(). No CLI flag, environment
+    # override or PATH search can substitute a preinstalled executable.
+    binary = Path(env["CARGO_TARGET_DIR"]) / "debug" / "dn7-distribution"
+    if not binary.is_absolute() or os.path.lexists(binary):
+        raise Failure("Distribution / expected a fresh private build path")
+    rust_cases("Distribution", distribution, env, "--frozen")
+    options = ("--frozen", "-p", "dn7-agent-local", "--example", "distribution_lab")
+    rust_cases("Agent / distribution_lab", agent, env, *options)
+    invoke("Distribution / build", distribution, env,
+           "cargo", "build", "--frozen", "--bin", "dn7-distribution")
+    try:
+        info = binary.lstat()
+        if (not stat.S_ISREG(info.st_mode) or not info.st_mode & stat.S_IXUSR
+                or info.st_mode & 0o6022 or info.st_uid != os.geteuid()
+                or not info.st_size or binary.resolve(strict=True) != binary):
+            raise Failure("Distribution / unsafe local executable")
+    except OSError as exc:
+        raise Failure("Distribution / cannot verify local executable") from exc
+    label = "Distribution / Agent loopback"
+    print("Running", label, flush=True)
+    output = invoke(label, agent, env, "cargo", "run", *options, "--", binary,
+                    capture=True)
+    require_steps(label, output, (DISTRIBUTION_MARKER,))
+    print("Passed ", label, flush=True)
 
 
 def agent_checks(agent, env, *, snapshots=False):
@@ -1188,7 +1386,7 @@ def interrupted(signum, frame):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sources", default=HERE.parents[1], type=Path,
-                        help="directory containing the eight sibling clones")
+                        help="directory containing every sibling clone listed in the stack")
     parser.add_argument("--candidate", type=Path,
                         help="check a private candidate manifest without editing stack.json")
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -1204,7 +1402,9 @@ def main():
     repos = preflight(args.sources.resolve(), pins, env)
     original = original_rust(pins)
     snapshots = snapshot_rust(pins)
-    if snapshots:
+    if "Distribution" in pins:
+        print("Using the nine-repository checks with Snapshot V1 and Agent distribution.", flush=True)
+    elif snapshots:
         print("Using the extended checks with Snapshot V1 and offline lab tests.", flush=True)
     else:
         print("Using the original pre-Endpoints checks." if original else
