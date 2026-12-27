@@ -15,7 +15,15 @@ python3 -B verification/verify.py --check
 
 Use `--sources /absolute/path/to/parent` if the project clones are elsewhere. The verifier accepts full SHA-256 Git commit IDs only. It checks local objects even if the working branch has moved or contains edits. The check verifies the terminal tag and its ancestry in Core. It also checks the [historical Server used for schema 13](https://github.com/Digital-Network-7/DN7-Server/commit/8c42d28360550d08948603475c96fc9c438df26e9bc11a479765be1904269a38) is an ancestor of the pinned Server. It does not fetch from the network, build code or run application tests.
 
-The verifier selects checks from the four pinned Rust revisions. The original combination of Core `9cc2714`, Server `318377e`, Relay `b6db326` and Agent `94fa8d9` still runs its nine interoperability suites and 284 required Rust results. Selection compares the full IDs. Changing any of the four requires the Endpoints V1 history, unchanged Placement V2 and Network V1 sources and contracts, and the extended checks below. Missing files cannot select the original suite.
+The verifier chooses the suite by full commit IDs. Abbreviations below identify the historical revisions.
+
+| Rust revisions | Interoperability suites | Required Rust cases |
+| --- | ---: | ---: |
+| Original Core `9cc2714`, Server `318377e`, Relay `b6db326` and Agent `94fa8d9` together | 9 | 284 |
+| Endpoints V1 at Core `e33aa6d` with matching consumers | 10 | 400 |
+| Snapshot V1 from Core `c691e77` with matching consumers | 11 | 436 |
+
+Both extended suites require the Endpoints V1 history and unchanged Placement V2 and Network V1 contracts and sources. Each consumer's `core.lock` must contain one `policy_commit` matching the selected Core. Snapshot V1 also preserves Endpoints V1 and requires the protocol, fixtures and implementations in all four pinned trees. A partial upgrade fails `--check`. Removing files cannot select an older suite.
 
 ## Prepare a test machine
 
@@ -42,6 +50,7 @@ The [runner](verify.py) checks out the pinned objects into new private directori
 | Core | All-feature tests, consumer manifests, terminal schema, transfer byte limits and nine Rust/TypeScript suites including Placement V1, Placement V2 and Network V1. Check the unchanged V1 sources and contracts against their pinned history. The extended suite adds a tenth exchange for Endpoints V1. |
 | Network request handover (extended) | A real owner request in the loopback lab moves only after the second Relay proves its standby. Require the first receiver's receipt, the successor's independent acknowledgment while the old withdrawal is pending, and a new request on the successor after recovery. Reject stale or cross-node receipts. |
 | Private identities and Agent updates (extended) | Require 116 additional Rust results across Server, Relay, the Agent service and separate private, update and diagnostic CLI runs. Check role-specific TLS, endpoint generations, restart, installation repair and removal, signed package verification, pinned clock and mirror fixtures, interruption and rollback. Run the private lab, monitoring consent and update scripts in offline test mode. |
+| Snapshot V1 | Require 36 more Rust cases and four named Node results. Check both directions of the Rust and Node exchange, exact owner consent and response profiles, binding to the active control and route, timeouts, cooldowns, cancellation, receipts and worker admission. Eight offline Agent lab tests cover the optional profile, owner responses and the order of withdrawal, successor proof and recovery. |
 | Server and Relay | Required regression cases for database contention, background recovery, history, alert transitions, terminal close and interruption. Back up a stopped schema 13 database, migrate to schema 31 and verify a separate restore. Also check saturated control queues, per-generation metering lookups, multi-page network requests, separate service readiness and the default WSS port. Sealed metering ranges, lease rollover, due notices beyond one maintenance batch, legacy mail labels and atomic transfer reconciliation. Paired clocks for history retention, surviving retirement across clock changes, renewal contention, late metering corrections, staged names in a full directory and bounded terminal input. Local OpenSSH and SFTP, upload and download limits, trust withdrawal, lost metering and budget stops. |
 | Listeners and SSH identity | Exhaust descriptors only in isolated Unix test processes, check existing connections and recovery, and require the original hard error if retries persist for 30 seconds. Check exact, multibyte SSH usernames across inventory revisions and managed connections. |
 | New task admission | Drain each role and exhaust its last permit separately. With negotiated status, the Server stops offering new tickets for that role, the other stays usable and existing work settles. Verify private operator observations, definitive prepublication failures, unresolved file outcomes and one fresh placement read after standby loss during a pending query. |
@@ -67,7 +76,7 @@ The runner stops on the first failure. Only stage names, timings and results are
 
 ## Limits and updates
 
-The live two-Relay check runs on loopback. Private network namespaces, native Linux signed upgrades and user service manager validation remain separate Agent CI jobs. The local verifier uses the update launcher's `--self-test` only and never installs a service. The monitoring fixture checks sample continuity, alert closure and owner consent using recorded response shapes.
+The live two-Relay check runs on loopback. The four-network Linux Snapshot V1 handover needs a separate successful Agent CI run. The local verifier checks its test harness offline. Native Linux signed upgrades and user service manager validation also remain separate CI jobs. The local verifier uses the update launcher's `--self-test` only and never installs a service. The monitoring fixture checks sample continuity, alert closure and owner consent using recorded response shapes.
 
 The SSH service has a fixed test command and disposable credentials. The restore rehearsal uses only generated data. An older snapshot can reinstate earlier access and requires independent reconciliation before any real use. The Agent tests cover standby and network requests. The separate network receiver handles invalidations only. No private-network session forwarding, physical device or WeChat validation, subscription payments, live provider usage, actual regional capacity or production deployment is exercised. The static site describes proposed plans.
 

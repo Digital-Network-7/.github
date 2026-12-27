@@ -19,6 +19,41 @@ BASE = "646b66636c5830730f5f8c85bf37d4353b3d3d95e4492fb0bf526b93d5f6f147"
 PLACEMENT_1 = "2d01779f8bf4a9b5fdf5caefab937c5265062c0201f015a2fe2486b76b39d257"
 UPSTREAM = "https://github.com/Digital-Network-7/DN7-Core.git"
 ENDPOINTS_1 = "e33aa6d71ebed7e53d7ee2ac039524ac817a41dbfcee2e29e9a9c7ff0e8752aa"
+SNAPSHOTS_1 = "c691e773032c5c35c534e47af4f4bd28a4226c7559a90234f3b7a52948e10a04"
+
+# Paths introduced by Snapshot V1. The dependency-only consumer commits
+# must not count as implementations. Inspect pinned Git trees, never HEAD.
+SNAPSHOT_FILES = {
+    "Core": (
+        "crates/dn7-protocol/src/snapshots/mod.rs", "crates/dn7-protocol/src/snapshots/v1.rs",
+        "crates/dn7-protocol/tests/snapshots_v1.rs", "contracts/snapshots/v1/test-interop.sh",
+        "contracts/snapshots/v1/interop.test.ts", "contracts/snapshots/v1/valid.jsonl",
+        "contracts/snapshots/v1/invalid.jsonl",
+    ),
+    "Server": ("src/agent/monitor/api/live.rs", "src/routes/registry/snapshots.rs",
+               "src/routes/snapshots.rs"),
+    "Relay": ("src/routes/snapshots.rs", "src/routes/snapshots/pool.rs",
+              "src/routes/snapshots/tests.rs", "src/routes/snapshots/tests/timing.rs",
+              "src/routes/snapshots/tests/transport.rs"),
+    "Agent": (
+        "src/driver/snapshots.rs", "src/driver/snapshots/tests.rs",
+        "src/driver/snapshots/tests/routes.rs", "src/tests/private/snapshots.rs",
+        "tools/local/lab/private/snapshots.py", "tools/local/lab/private/test_snapshots.py",
+    ),
+}
+
+# Existing files hosting the new checks cannot serve as feature markers
+# because they are also present on older stacks.
+SNAPSHOT_SUPPORT = {
+    "Core": ("scripts/test-consumer.sh", "contracts/endpoints/v1/test-interop.sh"),
+    "Server": ("src/agent/link.rs", "src/transport/upgrade.rs", "src/web.rs",
+               "tests/agent/monitoring.rs"),
+    "Relay": ("src/routes/policy/tests.rs", "src/routes/tests.rs", "src/ws/tests.rs"),
+    "Agent": ("src/update/worker/artifact/tests.rs", "tools/local/Cargo.toml",
+              "tools/local/examples/private_fixture.rs", "tools/local/lab/private/fixture_tests.rs",
+              "tools/local/lab/private/bootstrap.sh", "tools/local/lab/private/check.py",
+              "tools/local/lab/private/exercise.py"),
+}
 
 # Only this exact pre-Endpoints stack predates the private fixtures. Never
 # infer a compatibility mode from missing files or incomplete test output.
@@ -32,6 +67,21 @@ ORIGINAL_RUST = {
 
 def original_rust(pins):
     return all(pins.get(name) == revision for name, revision in ORIGINAL_RUST.items())
+
+
+def snapshot_rust(pins):
+    # Endpoints V1 was the last Core baseline before Snapshot V1. Missing
+    # files on later commits cannot switch a run back to the earlier suite.
+    return not original_rust(pins) and pins["Core"] != ENDPOINTS_1
+
+
+def snapshot_paths(name, enabled):
+    paths = SNAPSHOT_FILES[name]
+    if enabled:
+        paths += SNAPSHOT_SUPPORT[name]
+        if name != "Core":
+            paths += ("core.lock", "Cargo.toml", "build.rs", "scripts/core.sh")
+    return paths
 
 
 class Failure(Exception):
@@ -78,7 +128,7 @@ def environment():
     return env
 
 
-def invoke(label, cwd, env, *args, capture=False, seconds=900):
+def invoke(label, cwd, env, *args, capture=False, include_stderr=False, seconds=900):
     # The fixtures use disposable passwords, SSH identities and cookies. Keep
     # both output streams out of public logs, including on failed assertions.
     start = time.monotonic()
@@ -88,7 +138,8 @@ def invoke(label, cwd, env, *args, capture=False, seconds=900):
         child = subprocess.Popen(
             args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL, start_new_session=True,
+            stderr=subprocess.STDOUT if capture and include_stderr else subprocess.DEVNULL,
+            start_new_session=True,
         )
     except OSError as exc:
         raise Failure(label + " could not start") from exc
@@ -147,6 +198,38 @@ def git(cwd, env, *args):
                   capture=True, seconds=90)
 
 
+def snapshot_sources(repos, pins, env):
+    enabled = snapshot_rust(pins)
+    if enabled:
+        git(repos["Core"], env, "merge-base", "--is-ancestor", SNAPSHOTS_1, pins["Core"])
+        git(repos["Core"], env, "diff", "--quiet", "--no-ext-diff", ENDPOINTS_1, pins["Core"], "--",
+            "crates/dn7-protocol/src/endpoints/v1.rs", "crates/dn7-protocol/src/endpoints/v1",
+            "contracts/endpoints/v1")
+    for name in SNAPSHOT_FILES:
+        paths = snapshot_paths(name, enabled)
+        repo, revision = repos[name], pins[name]
+        if name != "Core":
+            lock = git(repo, env, "cat-file", "blob", revision + ":core.lock")
+            policies = [line for line in lock.splitlines() if line.startswith(b"policy_commit=")]
+            if policies != [b"policy_commit=" + pins["Core"].encode()]:
+                raise Failure(name + " must lock the selected Core policy commit exactly once")
+        rows = git(repo, env, "ls-tree", "-rlz", revision, "--", *paths)
+        if not enabled:
+            if rows:
+                raise Failure(name + " includes Snapshot V1 files with the pre-snapshot Core")
+            continue
+        found = set()
+        for row in rows.split(b"\0"):
+            if not row:
+                continue
+            meta, _, path = row.partition(b"\t")
+            # A symlink, submodule or empty file cannot satisfy a source gate.
+            if re.fullmatch(rb"100(?:644|755) blob [0-9a-f]{64} +[1-9][0-9]*", meta):
+                found.add(path)
+        if found != {path.encode() for path in paths}:
+            raise Failure(name + " incomplete Snapshot V1 implementation or tests")
+
+
 def preflight(sources, pins, env):
     repos = {}
     for name, sha in pins.items():
@@ -174,6 +257,7 @@ def preflight(sources, pins, env):
             "crates/dn7-protocol/src/placement/v2.rs", "crates/dn7-protocol/src/placement/v2",
             "contracts/placement/v2", "crates/dn7-protocol/src/network/v1.rs",
             "crates/dn7-protocol/src/network/v1", "contracts/network/v1")
+        snapshot_sources(repos, pins, env)
     git(repos["Server"], env, "merge-base", "--is-ancestor", SCHEMA_13, pins["Server"])
     return repos
 
@@ -666,6 +750,52 @@ REGRESSIONS = {
         "diagnostic_version_and_build_match_the_workspace_without_changing_the_version_flag",
         "explicit_commands_only_and_no_echo_of_arguments",
     ),
+    "Core / snapshots": (
+        "shared_corpus_checks_roles_identity_and_canonical_exporter_context",
+        "a_sealed_record_is_bounded_canonical_and_separate_from_control",
+        "plaintext_accepts_only_one_valid_agent_observation",
+    ),
+    "Server / snapshots": (
+        "agent::monitoring::snapshot_requires_owner_csrf_exact_revision_and_a_private_route_even_with_live_heartbeats",
+        "routes::registry::snapshots::tests::snapshot_admission_is_bounded_before_dispatch_until_the_arbitrated_socket_closes",
+        "routes::registry::snapshots::tests::snapshot_cancellation_and_counter_exhaustion_cannot_reactivate_an_old_read",
+        "routes::registry::snapshots::tests::snapshot_consent_change_cancels_a_queued_read_without_affecting_another_installation",
+        "routes::registry::snapshots::tests::snapshot_dispatch_and_delivery_only_follow_the_exact_incarnation_once",
+        "routes::registry::snapshots::tests::snapshot_pacing_includes_delayed_peer_admission_and_unobserved_timeouts",
+        "routes::snapshots::tests::snapshot_accepts_one_typed_measurement_matching_request_route_and_direct_control",
+        "routes::snapshots::tests::snapshot_receipt_follows_delivery_and_is_suppressed_when_the_owner_wait_ends",
+        "transport::upgrade::tests::private_snapshot_selection_replays_the_raw_request_and_keeps_exact_paths",
+        "web::snapshot_and_standby_reports_require_distinct_exact_opt_ins",
+    ),
+    "Relay / snapshots": (
+        "routes::policy::tests::only_private_routes_can_explicitly_enable_or_disable_snapshots",
+        "routes::snapshots::tests::fixed_peer_cooldown_survives_standby_replacement_and_cannot_change_generations",
+        "routes::snapshots::tests::full_standby_capacity_leaves_room_for_a_bound_sample_and_a_complete_receipt",
+        "routes::snapshots::tests::malformed_misbound_extra_or_early_messages_never_dial",
+        "routes::snapshots::tests::missing_close_second_reply_and_wrong_read_echo_never_reach_agent",
+        "routes::snapshots::tests::one_absolute_deadline_includes_time_already_spent_on_the_handshake",
+        "routes::snapshots::tests::revocation_disconnect_expiration_and_drain_cancel_an_inflight_delivery",
+        "routes::snapshots::tests::timing::a_blocked_ack_stops_at_the_exact_deadline_before_the_timer_tick",
+        "routes::snapshots::tests::timing::revocation_during_ack_or_close_does_not_count_a_receipt",
+        "routes::snapshots::tests::timing::stale_handshakes_do_not_charge_the_peer_cooldown",
+        "routes::snapshots::tests::transport::one_sealed_message_crosses_only_the_two_exact_mtls_paths",
+        "routes::tests::snapshot_identity_exists_only_during_the_published_and_renewed_standby",
+        "ws::tests::snapshots_require_explicit_private_dispatch_and_charge_complete_text_messages",
+    ),
+    "Agent / snapshots": (
+        "driver::snapshots::tests::canceled_transfer_does_not_release_a_stalled_kernel_read_or_hold_the_event_loop",
+        "driver::snapshots::tests::only_the_control_exporter_and_matching_canonical_read_open_the_snapshot",
+        "driver::snapshots::tests::probation_defers_one_offer_and_never_replays_reads",
+        "driver::snapshots::tests::routes::exact_route_needs_both_proofs_and_expires_before_a_stale_request_can_dial",
+        "tests::private::snapshots::exporter_belongs_to_one_direct_control_and_a_stale_read_cannot_replace_a_heartbeat",
+        "tests::private::snapshots::pinned_snapshot_socket_requires_one_exact_ack_and_empty_close",
+        "tests::private::snapshots::snapshots_require_two_explicit_boolean_options",
+        "update::worker::artifact::tests::a_transient_descriptor_copy_cannot_extend_a_released_worker_lock",
+    ),
+    "Agent / snapshot_fixture": (
+        "tests::snapshot_flags_are_explicit_and_independent_of_network_notices",
+        "tests::snapshot_lab_requires_both_approvals_both_relays_and_device_consent",
+    ),
 }
 
 
@@ -674,6 +804,56 @@ def require_regressions(name, output):
     for case in REGRESSIONS[name]:
         if f"test {case} ... ok".encode() not in lines:
             raise Failure(name + " did not run required regression " + case)
+
+
+SNAPSHOT_NODE = (
+    "canonical snapshot frames and read contexts agree with Rust in both directions",
+    "invalid frames, wire bounds and strict UTF-8",
+    "only the canonical read determines the context, even with reordered nested keys",
+    "sealed sample requires a nonce, 1–2048 encrypted bytes and a full tag",
+)
+
+
+def require_snapshot_interop(output):
+    # Node 24's spec or TAP summary separates the Rust writer and reader.
+    # A single cargo run or a skipped Node exchange cannot cover both halves.
+    marker = re.findall(r"^(?:ℹ|#) pass [0-9]{1,6}$".encode(), output, re.M)
+    if len(marker) != 1 or int(marker[0].split()[-1]) < len(SNAPSHOT_NODE):
+        raise Failure("Core / missing Snapshot V1 Node results")
+    prefix = marker[0].split()[0]
+    for status in (b"fail", b"cancelled", b"skipped", b"todo"):
+        header = prefix + b" " + status + b" "
+        if [line for line in output.splitlines() if line.startswith(header)] != [header + b"0"]:
+            raise Failure("Core / incomplete Snapshot V1 Node exchange")
+    before, after = output.split(marker[0], 1)
+    for case in SNAPSHOT_NODE:
+        escaped = re.escape(case)
+        pattern = rf"^(?:✔ {escaped}(?: \([^)]+\))?|ok [1-9][0-9]* - {escaped})$"
+        if len(re.findall(pattern.encode(), before, re.M)) != 1:
+            raise Failure("Core / missing or ambiguous Snapshot V1 Node case " + case)
+    for section in (before, after):
+        require_regressions("Core / snapshots", section)
+
+
+SNAPSHOT_LAB = (
+    "test_misrouted_receipts_data_on_errors_and_lost_direct_control_fail",
+    "test_no_silent_retry_or_replay_on_the_other_route",
+    "test_only_explicit_snapshot_calls_extend_the_local_http_timeout",
+    "test_only_receipts_are_polled_and_an_outage_cannot_reuse_the_primary",
+    "test_profile_is_optional_exact_and_never_issues_a_sampling_post",
+    "test_proof_and_first_successor_sample_both_precede_primary_resume",
+    "test_rejects_cached_heartbeats_foreign_data_and_internal_fields",
+    "test_single_direction_network_rates_and_optional_cpu_are_valid",
+)
+
+
+def require_snapshot_lab(output):
+    # unittest writes to stderr. Accept both the short and fully qualified
+    # display forms, and only successful methods from this precise test class.
+    for case in SNAPSHOT_LAB:
+        pattern = rf"^{case} \(__main__\.TestSnapshots(?:\.{case})?\) \.\.\. (.+)$"
+        if re.findall(pattern.encode(), output, re.M) != [b"ok"]:
+            raise Failure("Agent / missing or ambiguous offline result " + case)
 
 
 def monitor_fixture(env):
@@ -688,7 +868,9 @@ def standby_fixture(env):
     return Path(env["CARGO_TARGET_DIR"]).parent / "standby.json"
 
 
-def rust(trees, env, *, original=False):
+def rust(trees, env, *, original=False, snapshots=False):
+    if original and snapshots:
+        raise Failure("inconsistent Rust verification suites")
     core = trees["Core"]
     invoke("Core / all features", core, env, "cargo", "test", "--workspace",
            "--all-features", "--frozen")
@@ -702,6 +884,13 @@ def rust(trees, env, *, original=False):
     invoke("Core / Placement V2", core, env, "sh", "contracts/placement/v2/test-interop.sh")
     if not original:
         invoke("Core / Endpoints V1", core, env, "sh", "contracts/endpoints/v1/test-interop.sh")
+    if snapshots:
+        label = "Core / Snapshot V1"
+        print("Running", label, flush=True)
+        result = invoke(label, core, dict(env, CARGO_TERM_COLOR="never"), "sh",
+                        "contracts/snapshots/v1/test-interop.sh", capture=True)
+        require_snapshot_interop(result)
+        print("Passed ", label, flush=True)
     builds = {
         "Server": ("--bin", "dn7-server", "--example", "admin_budget"),
         "Relay": ("--workspace", "--bins"),
@@ -719,6 +908,8 @@ def rust(trees, env, *, original=False):
         require_regressions(name, result)
         if not original:
             require_regressions(name + " / private", result)
+        if snapshots:
+            require_regressions(name + " / snapshots", result)
         print("Passed ", name, "workspace and required regressions", flush=True)
         invoke(name + " / build", trees[name], env, "cargo", "build", "--frozen", *args)
     backups(trees, env)
@@ -733,7 +924,7 @@ def rust(trees, env, *, original=False):
     invoke("Agent / consecutive listeners", trees["Agent"], env,
            "python3", "-B", "tools/local/lab/test_ports.py")
     if not original:
-        agent_checks(trees["Agent"], env)
+        agent_checks(trees["Agent"], env, snapshots=snapshots)
     invoke("Relay / measurement checks", trees["Relay"], env,
            "python3", "-B", "tools/lab/load/test_local.py")
 
@@ -751,7 +942,7 @@ def require_steps(label, output, expected):
         raise Failure(label + " missing or ambiguous verification evidence")
 
 
-def agent_checks(agent, env):
+def agent_checks(agent, env, *, snapshots=False):
     # Cargo's default workspace run does not execute example unit tests.
     # A full service build cannot substitute for the diagnostic-only CLI.
     for suite, args in (
@@ -763,12 +954,22 @@ def agent_checks(agent, env):
         output = invoke(label, agent, dict(env, CARGO_TERM_COLOR="never"),
                         "cargo", "test", "--frozen", *args, capture=True)
         require_regressions(label, output)
+        if snapshots and suite == "private_fixture":
+            require_regressions("Agent / snapshot_fixture", output)
         print("Passed ", label, flush=True)
     invoke("Agent / service build", agent, env, "cargo", "build", "--frozen",
            "-p", "dn7-agent", "--bin", "dn7-agent")
     for suite in ("private", "monitoring"):
         invoke("Agent / offline " + suite, agent, env, "python3", "-I", "-B",
                f"tools/local/lab/private/test_{suite}.py")
+    if snapshots:
+        label = "Agent / offline snapshots"
+        print("Running", label, flush=True)
+        output = invoke(label, agent, env, "python3", "-I", "-B",
+                        "tools/local/lab/private/test_snapshots.py", "-v",
+                        capture=True, include_stderr=True)
+        require_snapshot_lab(output)
+        print("Passed ", label, flush=True)
     invoke("Agent / offline updates", agent, env, "python3", "-B", "-S",
            "tools/local/lab/updates/test_updates.py")
     # This mode only checks the launcher's predicates and sample results.
@@ -1002,8 +1203,12 @@ def main():
     pins = read_lock(args.candidate or HERE / "stack.json")
     repos = preflight(args.sources.resolve(), pins, env)
     original = original_rust(pins)
-    print("Using the original pre-Endpoints checks." if original else
-          "Using the extended private link and signed update checks.", flush=True)
+    snapshots = snapshot_rust(pins)
+    if snapshots:
+        print("Using the extended checks with Snapshot V1 and offline lab tests.", flush=True)
+    else:
+        print("Using the original pre-Endpoints checks." if original else
+              "Using the extended private link and signed update checks.", flush=True)
     if args.check:
         print("Source pins verified. No builds or application tests run.")
         return
@@ -1016,7 +1221,7 @@ def main():
         env = prepare(root, env)
         trees = materialize(root, repos, pins, env)
         dependencies(trees, env)
-        rust(trees, env, original=original)
+        rust(trees, env, original=original, snapshots=snapshots)
         upgrade(trees, env)
         clients(trees, env)
         integrate(trees, env, original=original)

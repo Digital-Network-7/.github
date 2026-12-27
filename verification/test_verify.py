@@ -13,6 +13,26 @@ from unittest import mock
 import verify
 
 
+def snapshot_tree(paths):
+    return b"".join(b"100644 blob " + b"f" * 64 + b"    40\t" + p.encode() + b"\0" for p in paths)
+
+
+def rust_results(label):
+    return b"\n".join(f"test {case} ... ok".encode() for case in verify.REGRESSIONS[label])
+
+
+def node_results(prefix="#"):
+    lines = [f"ok {i} - {case}" if prefix == "#" else f"✔ {case} (1ms)"
+             for i, case in enumerate(verify.SNAPSHOT_NODE, 1)]
+    for value in ("pass 4", "fail 0", "cancelled 0", "skipped 0", "todo 0"):
+        lines.append(prefix + " " + value)
+    return "\n".join(lines).encode()
+
+
+def snapshot_lab():
+    return b"\n".join(f"{case} (__main__.TestSnapshots) ... ok".encode() for case in verify.SNAPSHOT_LAB)
+
+
 class Verification(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -48,7 +68,8 @@ class Verification(unittest.TestCase):
         denied = ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG_KEY_0", "GIT_SSL_NO_VERIFY",
                   "SSH_AUTH_SOCK", "NODE_OPTIONS", "DN7_LIVE_SERVER", "DN7_ADMIN_PORT",
                   "VITE_DN7_RELAY_ALLOWLIST", "GITHUB_TOKEN", "DN7_BACKUP_BIN",
-                  "DN7_PRIVATE_LAB", "DN7_UPDATE_LAB", "DN7_CHECK_USER_SERVICE")
+                  "DN7_PRIVATE_LAB", "DN7_UPDATE_LAB", "DN7_CHECK_USER_SERVICE",
+                  "DN7_SNAP_RUST_IN", "DN7_SNAP_RUST_OUT", "DN7_SNAP_TS_IN", "DN7_SNAP_TS_OUT")
         with mock.patch.dict(os.environ, dict.fromkeys(denied, "inherited")):
             env = verify.prepare(self.root, verify.environment())
         self.assertFalse(set(denied).intersection(env))
@@ -59,6 +80,10 @@ class Verification(unittest.TestCase):
         self.assertEqual(env["NPM_CONFIG_OFFLINE"], "true")
 
     def test_each_required_regression_must_run_and_pass(self):
+        counts = {k: len(v) for k, v in verify.REGRESSIONS.items()}
+        self.assertEqual(sum(v for k, v in counts.items() if "/" not in k), 284)
+        self.assertEqual(sum(v for k, v in counts.items() if "/ snapshot" not in k), 400)
+        self.assertEqual(sum(counts.values()), 436)
         for name, required in verify.REGRESSIONS.items():
             lines = [f"test {case} ... ok" for case in required]
             verify.require_regressions(name, "\n".join(lines).encode())
@@ -167,9 +192,14 @@ class Verification(unittest.TestCase):
             if args[:2] == ("rev-parse", "--verify") and args[-1].endswith("^{commit}"):
                 ref = args[-1][:-len("^{commit}")]
                 return (verify.BASE if ref == verify.TAG else ref).encode()
+            if args[0] == "cat-file":
+                return b"policy_commit=" + pins["Core"].encode()
+            if args[0] == "ls-tree" and pins["Core"] == verify.SNAPSHOTS_1:
+                return snapshot_tree(args[4:])
             return b""
 
-        for pins in (original, dict(original, Core=verify.ENDPOINTS_1)):
+        for pins in (original, dict(original, Core=verify.ENDPOINTS_1),
+                     dict(original, Core=verify.SNAPSHOTS_1)):
             with mock.patch.object(verify, "git", side_effect=git) as run, \
                     contextlib.redirect_stdout(io.StringIO()):
                 verify.preflight(self.root, pins, self.env)
@@ -183,6 +213,98 @@ class Verification(unittest.TestCase):
                 self.assertIn(("merge-base", "--is-ancestor", verify.ENDPOINTS_1, pins["Core"]), commands)
                 self.assertIn("contracts/placement/v2", diffs[1])
                 self.assertIn("contracts/network/v1", diffs[1])
+            if pins["Core"] == verify.SNAPSHOTS_1:
+                self.assertTrue(verify.snapshot_rust(pins))
+                self.assertIn(("merge-base", "--is-ancestor", verify.SNAPSHOTS_1, pins["Core"]), commands)
+                self.assertIn("contracts/endpoints/v1", diffs[2])
+            else:
+                self.assertFalse(verify.snapshot_rust(pins))
+
+    def test_snapshot_detection_requires_every_pinned_implementation_and_one_matching_lock(self):
+        repos = {name: self.root / name for name in verify.NAMES}
+        pins = dict(self.parse(self.pins), Core=verify.SNAPSHOTS_1)
+        paths_by_repo = {name: verify.snapshot_paths(name, True) for name in verify.SNAPSHOT_FILES}
+        files = {name: snapshot_tree(paths) for name, paths in paths_by_repo.items()}
+        lock = b"policy_commit=" + verify.SNAPSHOTS_1.encode()
+        prior = b"policy_commit=" + verify.ENDPOINTS_1.encode()
+        locks = dict.fromkeys(("Server", "Relay", "Agent"), lock)
+
+        def git(repo, env, *args):
+            if args[0] == "cat-file":
+                self.assertEqual(args[1:], ("blob", pins[repo.name] + ":core.lock"))
+                return locks[repo.name]
+            if args[0] == "ls-tree":
+                self.assertEqual(args[2], pins[repo.name])
+                expected = paths_by_repo if pins["Core"] == verify.SNAPSHOTS_1 else verify.SNAPSHOT_FILES
+                self.assertEqual(args[4:], expected[repo.name])
+                return files[repo.name]
+            self.assertIn(args[0], ("merge-base", "diff"))
+            return b""
+
+        with mock.patch.object(verify, "git", side_effect=git):
+            verify.snapshot_sources(repos, pins, self.env)
+            for name, paths in paths_by_repo.items():
+                original = files[name]
+                for path in paths:
+                    files[name] = snapshot_tree(p for p in paths if p != path)
+                    with self.subTest(name=name, path=path), self.assertRaisesRegex(verify.Failure, name):
+                        verify.snapshot_sources(repos, pins, self.env)
+                for altered in (b"", original.replace(b"100644", b"120000", 1),
+                                original.replace(b"40\t", b"0\t", 1)):
+                    files[name] = altered
+                    with self.assertRaisesRegex(verify.Failure, name):
+                        verify.snapshot_sources(repos, pins, self.env)
+                files[name] = original
+            for name in locks:
+                for bad in (b"", prior, lock[:-1], lock + b"\n" + lock, prior + b"\n" + lock):
+                    locks[name] = bad
+                    with self.assertRaisesRegex(verify.Failure, name):
+                        verify.snapshot_sources(repos, pins, self.env)
+                locks[name] = lock
+
+            pins["Core"] = verify.ENDPOINTS_1
+            files = dict.fromkeys(files, b"")
+            locks = dict.fromkeys(locks, prior)
+            verify.snapshot_sources(repos, pins, self.env)
+            for name in locks:
+                with mock.patch.dict(locks, {name: lock}), self.assertRaisesRegex(verify.Failure, name):
+                    verify.snapshot_sources(repos, pins, self.env)
+                with mock.patch.dict(files, {name: snapshot_tree(verify.SNAPSHOT_FILES[name])}), \
+                        self.assertRaisesRegex(verify.Failure, name):
+                    verify.snapshot_sources(repos, pins, self.env)
+
+    def test_both_snapshot_directions_require_rust_and_node_evidence(self):
+        rust = rust_results("Core / snapshots")
+        node = node_results()
+        self.assertEqual(len(verify.SNAPSHOT_NODE), 4)
+        for prefix in ("#", "ℹ"):
+            results = node_results(prefix)
+            verify.require_snapshot_interop(b"\n".join((rust, results, rust)))
+            for line in results.splitlines()[:4]:
+                for altered in (b"", line + b"\n" + line, line + b" # SKIP"):
+                    with self.assertRaisesRegex(verify.Failure, "Node case"):
+                        verify.require_snapshot_interop(b"\n".join((rust, results.replace(line, altered), rust)))
+        for parts in ((rust, rust), (node, rust), (rust, node), (rust, node, node, rust),
+                      (rust, node, rust.replace(b"... ok", b"... ignored", 1)),
+                      (rust.replace(b"... ok", b"... FAILED", 1), node, rust),
+                      (rust, node.replace(b"pass 4", b"pass 3"), rust),
+                      (rust, node, b"# skipped 1", rust),
+                      (rust, node.replace(b"skipped 0", b"skipped 1"), rust)):
+            with self.assertRaises(verify.Failure):
+                verify.require_snapshot_interop(b"\n".join(parts))
+
+    def test_snapshot_lab_rejects_skipped_missing_duplicate_or_foreign_results(self):
+        output = snapshot_lab()
+        self.assertEqual(len(verify.SNAPSHOT_LAB), 8)
+        verify.require_snapshot_lab(output)
+        for line, name in zip(output.splitlines(), verify.SNAPSHOT_LAB):
+            qualified = line.replace(b"TestSnapshots)", f"TestSnapshots.{name})".encode())
+            verify.require_snapshot_lab(output.replace(line, qualified))
+            for altered in (b"", line + b"\n" + line, line.replace(b"ok", b"skipped"),
+                            line + b"\n" + line.replace(b"ok", b"skipped"),
+                            line.replace(b"TestSnapshots", b"Unrelated")):
+                with self.subTest(name=name), self.assertRaisesRegex(verify.Failure, name):
+                    verify.require_snapshot_lab(output.replace(line, altered))
 
     def test_two_receivers_and_the_new_request_need_independent_evidence(self):
         marks = verify.NOTICE_MARKERS
@@ -209,13 +331,10 @@ class Verification(unittest.TestCase):
             if "--self-test" in args:
                 return verify.UPDATE_LAUNCHER
 
-        def lines(project):
-            return b"\n".join(f"test {case} ... ok".encode() for case in verify.REGRESSIONS[project])
-
         with mock.patch.object(verify, "invoke", side_effect=evidence) as run, \
                 mock.patch.object(verify, "backups"), contextlib.redirect_stdout(io.StringIO()):
             for project in ("Server", "Relay", "Agent"):
-                outputs[project + " / tests"] = lines(project)
+                outputs[project + " / tests"] = rust_results(project)
             verify.rust(trees, env, original=True)
             old = [(c.args[1], c.args[3:]) for c in run.call_args_list]
             self.assertFalse(any("contracts/endpoints/v1/test-interop.sh" in args or
@@ -225,13 +344,13 @@ class Verification(unittest.TestCase):
                 with self.assertRaises(verify.Failure) as caught:
                     verify.rust(trees, env)
                 self.assertIn(project + " / private", str(caught.exception))
-                outputs[project + " / tests"] += b"\n" + lines(project + " / private")
+                outputs[project + " / tests"] += b"\n" + rust_results(project + " / private")
             for fixture in ("private_fixture", "update_fixture", "diagnostics"):
                 key = "Agent / " + fixture
                 outputs[key] = b""
                 with self.assertRaisesRegex(verify.Failure, fixture):
                     verify.rust(trees, env)
-                outputs[key] = lines(key)
+                outputs[key] = rust_results(key)
             run.reset_mock()
             verify.rust(trees, env)
         new = [c.args[3:] for c in run.call_args_list]
@@ -247,6 +366,38 @@ class Verification(unittest.TestCase):
                        "--no-default-features", "--test", "cli"), new)
         for forbidden in ("sudo", "unshare", "tools/local/lab/private/check.py", "systemctl"):
             self.assertFalse(any(forbidden in args for args in new))
+        self.assertFalse(any("contracts/snapshots/v1/test-interop.sh" in args for args in new))
+
+        with mock.patch.object(verify, "invoke", side_effect=evidence) as run, \
+                mock.patch.object(verify, "backups"), contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(verify.Failure):
+                verify.rust(trees, env, original=True, snapshots=True)
+            run.assert_not_called()
+            outputs["Core / Snapshot V1"] = b""
+            with self.assertRaisesRegex(verify.Failure, "Node"):
+                verify.rust(trees, env, snapshots=True)
+            cases = rust_results("Core / snapshots")
+            outputs["Core / Snapshot V1"] = b"\n".join((cases, node_results(), cases))
+            for project in ("Server", "Relay", "Agent"):
+                with self.assertRaisesRegex(verify.Failure, project + " / snapshots"):
+                    verify.rust(trees, env, snapshots=True)
+                outputs[project + " / tests"] += b"\n" + rust_results(project + " / snapshots")
+            with self.assertRaisesRegex(verify.Failure, "snapshot_fixture"):
+                verify.rust(trees, env, snapshots=True)
+            outputs["Agent / private_fixture"] += b"\n" + rust_results("Agent / snapshot_fixture")
+            outputs["Agent / offline snapshots"] = b""
+            with self.assertRaisesRegex(verify.Failure, "offline result"):
+                verify.rust(trees, env, snapshots=True)
+            outputs["Agent / offline snapshots"] = snapshot_lab()
+            run.reset_mock()
+            verify.rust(trees, env, snapshots=True)
+        latest = [c.args[3:] for c in run.call_args_list]
+        additions = [("sh", "contracts/snapshots/v1/test-interop.sh"),
+                     ("python3", "-I", "-B", "tools/local/lab/private/test_snapshots.py", "-v")]
+        self.assertEqual([args for args in latest if args in additions], additions)
+        self.assertEqual([args for args in latest if args not in additions], new)
+        self.assertEqual([c.args[0] for c in run.call_args_list if c.kwargs.get("include_stderr")],
+                         ["Agent / offline snapshots"])
 
     def test_placement_versions_have_distinct_compatibility_runs(self):
         trees = {name: self.root / name for name in verify.NAMES}
@@ -335,13 +486,14 @@ class Verification(unittest.TestCase):
                 verify.preflight(self.root, {"Core": "a" * 64}, self.env)
 
     def test_failed_commands_never_echo_raw_output(self):
-        logs = io.StringIO()
         program = "import sys; print('test-only-value'); sys.exit('test-only-value')"
-        with contextlib.redirect_stdout(logs), contextlib.redirect_stderr(logs):
-            with self.assertRaises(verify.Failure) as failure:
-                verify.invoke("test", self.root, self.env, sys.executable, "-c", program)
-        self.assertNotIn("test-only-value", logs.getvalue() + str(failure.exception))
-        self.assertIn("exit 1", str(failure.exception))
+        for options in ({}, {"capture": True, "include_stderr": True}):
+            logs = io.StringIO()
+            with contextlib.redirect_stdout(logs), contextlib.redirect_stderr(logs):
+                with self.assertRaises(verify.Failure) as failure:
+                    verify.invoke("test", self.root, self.env, sys.executable, "-c", program, **options)
+            self.assertNotIn("test-only-value", logs.getvalue() + str(failure.exception))
+            self.assertIn("exit 1", str(failure.exception))
 
     def test_previews_use_the_pinned_webapp_and_reject_dirty_assets(self):
         website = self.root / "website"
