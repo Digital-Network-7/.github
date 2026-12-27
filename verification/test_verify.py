@@ -47,7 +47,8 @@ class Verification(unittest.TestCase):
     def test_no_parent_git_or_account_configuration(self):
         denied = ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG_KEY_0", "GIT_SSL_NO_VERIFY",
                   "SSH_AUTH_SOCK", "NODE_OPTIONS", "DN7_LIVE_SERVER", "DN7_ADMIN_PORT",
-                  "VITE_DN7_RELAY_ALLOWLIST", "GITHUB_TOKEN", "DN7_BACKUP_BIN")
+                  "VITE_DN7_RELAY_ALLOWLIST", "GITHUB_TOKEN", "DN7_BACKUP_BIN",
+                  "DN7_PRIVATE_LAB", "DN7_UPDATE_LAB", "DN7_CHECK_USER_SERVICE")
         with mock.patch.dict(os.environ, dict.fromkeys(denied, "inherited")):
             env = verify.prepare(self.root, verify.environment())
         self.assertFalse(set(denied).intersection(env))
@@ -149,10 +150,109 @@ class Verification(unittest.TestCase):
             self.assertNotIn("private text", str(caught.exception))
         verify.require_failover(b"\n".join(marks))
 
+    def test_only_the_original_rust_quartet_uses_the_historical_suite(self):
+        pins = {**self.parse(self.pins), **verify.ORIGINAL_RUST}
+        self.assertEqual(set(verify.ORIGINAL_RUST), {"Core", "Server", "Relay", "Agent"})
+        self.assertTrue(verify.original_rust(pins))
+        for project in verify.ORIGINAL_RUST:
+            with self.subTest(project=project):
+                self.assertFalse(verify.original_rust(dict(pins, **{project: "0" * 64})))
+
+    def test_extended_history_checks_keep_the_original_placement_contract(self):
+        original = {**self.parse(self.pins), **verify.ORIGINAL_RUST}
+        for name in original:
+            (self.root / ("DN7-" + name) / ".git").mkdir(parents=True)
+
+        def git(repo, env, *args):
+            if args[:2] == ("rev-parse", "--verify") and args[-1].endswith("^{commit}"):
+                ref = args[-1][:-len("^{commit}")]
+                return (verify.BASE if ref == verify.TAG else ref).encode()
+            return b""
+
+        for pins in (original, dict(original, Core=verify.ENDPOINTS_1)):
+            with mock.patch.object(verify, "git", side_effect=git) as run, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                verify.preflight(self.root, pins, self.env)
+            commands = [c.args[2:] for c in run.call_args_list]
+            self.assertIn(("merge-base", "--is-ancestor", verify.PLACEMENT_1, pins["Core"]), commands)
+            diffs = [args for args in commands if args[0] == "diff"]
+            self.assertIn("contracts/placement/v1", diffs[0])
+            if pins == original:
+                self.assertEqual(len(diffs), 1)
+            else:
+                self.assertIn(("merge-base", "--is-ancestor", verify.ENDPOINTS_1, pins["Core"]), commands)
+                self.assertIn("contracts/placement/v2", diffs[1])
+                self.assertIn("contracts/network/v1", diffs[1])
+
+    def test_two_receivers_and_the_new_request_need_independent_evidence(self):
+        marks = verify.NOTICE_MARKERS
+        self.assertEqual(len(marks), 3)
+        for expected in (marks, (verify.UPDATE_LAUNCHER,)):
+            verify.require_steps("fixture", b"\n".join(expected), expected)
+            for lines in (expected[1:], expected[:-1], (*expected, expected[0]),
+                          (*expected, b"private text"), verify.FAILOVER_MARKERS):
+                with self.assertRaises(verify.Failure) as caught:
+                    verify.require_steps("fixture", b"\n".join(lines), expected)
+                self.assertNotIn("private text", str(caught.exception))
+        with self.assertRaises(verify.Failure):
+            verify.require_steps("fixture", b"\n".join(reversed(marks)), marks)
+
+    def test_extended_workspace_checks_are_mandatory_and_use_separate_fixture_results(self):
+        trees = {name: self.root / name for name in verify.NAMES}
+        env = dict(self.env, CARGO_TARGET_DIR=str(self.root / "target"))
+        outputs = {}
+
+        def evidence(label, path, settings, *args, **options):
+            if label in outputs:
+                self.assertTrue(options["capture"])
+                return outputs[label]
+            if "--self-test" in args:
+                return verify.UPDATE_LAUNCHER
+
+        def lines(project):
+            return b"\n".join(f"test {case} ... ok".encode() for case in verify.REGRESSIONS[project])
+
+        with mock.patch.object(verify, "invoke", side_effect=evidence) as run, \
+                mock.patch.object(verify, "backups"), contextlib.redirect_stdout(io.StringIO()):
+            for project in ("Server", "Relay", "Agent"):
+                outputs[project + " / tests"] = lines(project)
+            verify.rust(trees, env, original=True)
+            old = [(c.args[1], c.args[3:]) for c in run.call_args_list]
+            self.assertFalse(any("contracts/endpoints/v1/test-interop.sh" in args or
+                                 "private_fixture" in args for _, args in old))
+            run.reset_mock()
+            for project in ("Server", "Relay", "Agent"):
+                with self.assertRaises(verify.Failure) as caught:
+                    verify.rust(trees, env)
+                self.assertIn(project + " / private", str(caught.exception))
+                outputs[project + " / tests"] += b"\n" + lines(project + " / private")
+            for fixture in ("private_fixture", "update_fixture", "diagnostics"):
+                key = "Agent / " + fixture
+                outputs[key] = b""
+                with self.assertRaisesRegex(verify.Failure, fixture):
+                    verify.rust(trees, env)
+                outputs[key] = lines(key)
+            run.reset_mock()
+            verify.rust(trees, env)
+        new = [c.args[3:] for c in run.call_args_list]
+        calls = iter((c.args[1], c.args[3:]) for c in run.call_args_list)
+        for command in old:
+            self.assertIn(command, calls)
+        for item in ("contracts/endpoints/v1/test-interop.sh", "private_fixture", "update_fixture",
+                     "tools/local/lab/private/test_private.py", "tools/local/lab/private/test_monitoring.py",
+                     "tools/local/lab/updates/test_updates.py"):
+            self.assertEqual(sum(item in args for args in new), 1)
+        self.assertIn(("sh", "tools/local/lab/updates/run-linux.sh", "--self-test"), new)
+        self.assertIn(("cargo", "test", "--frozen", "-p", "dn7-agent",
+                       "--no-default-features", "--test", "cli"), new)
+        for forbidden in ("sudo", "unshare", "tools/local/lab/private/check.py", "systemctl"):
+            self.assertFalse(any(forbidden in args for args in new))
+
     def test_placement_versions_have_distinct_compatibility_runs(self):
         trees = {name: self.root / name for name in verify.NAMES}
         env = dict(self.env, CARGO_TARGET_DIR=str(self.root / "target"))
-        with mock.patch.object(verify, "invoke") as run, mock.patch.object(verify, "backups"), \
+        with mock.patch.object(verify, "invoke", return_value=verify.UPDATE_LAUNCHER) as run, \
+                mock.patch.object(verify, "backups"), \
                 mock.patch.object(verify, "require_regressions"), contextlib.redirect_stdout(io.StringIO()):
             verify.rust(trees, env)
         for verifier in ("elf", "runtime", "storage", "userspace"):
@@ -165,7 +265,8 @@ class Verification(unittest.TestCase):
     def test_only_server_workspace_exports_the_standby_fixture(self):
         trees = {name: self.root / name for name in verify.NAMES}
         env = dict(self.env, CARGO_TARGET_DIR=str(self.root / "target"))
-        with mock.patch.object(verify, "invoke") as run, mock.patch.object(verify, "backups"), \
+        with mock.patch.object(verify, "invoke", return_value=verify.UPDATE_LAUNCHER) as run, \
+                mock.patch.object(verify, "backups"), \
                 mock.patch.object(verify, "require_regressions"), contextlib.redirect_stdout(io.StringIO()):
             verify.rust(trees, env)
         variable = "DN7_TEST_STANDBY_FIXTURE"
@@ -178,7 +279,13 @@ class Verification(unittest.TestCase):
     def test_joint_cases_are_explicit_and_do_not_inherit_device_access(self):
         trees = {name: self.root / name for name in verify.NAMES}
         env = dict(self.env, CARGO_TARGET_DIR=str(self.root / "target"))
-        with mock.patch.object(verify, "invoke", return_value=b"\n".join(verify.FAILOVER_MARKERS)) as run, \
+        def evidence(label, *args, **kwargs):
+            if any(Path(arg).name == "notice_handover.py" for arg in args[2:]):
+                self.assertTrue(kwargs["capture"])
+                return b"\n".join(verify.NOTICE_MARKERS)
+            return b"\n".join(verify.FAILOVER_MARKERS)
+
+        with mock.patch.object(verify, "invoke", side_effect=evidence) as run, \
                 mock.patch.object(verify, "previews"), mock.patch.object(verify, "require_admin") as check, \
                 contextlib.redirect_stdout(io.StringIO()):
             verify.integrate(trees, env)
@@ -201,6 +308,16 @@ class Verification(unittest.TestCase):
                                      str(trees["WebApp"]), str(trees["MiniApp"]),
                                      str(trees["Admin"]), str(self.root / "standby.json"))])
         self.assertEqual(sum(Path(a).name == "handover.py" for args in commands for a in args), 3)
+        notices = [args for args in commands if any(Path(a).name == "notice_handover.py" for a in args)]
+        self.assertEqual(len(notices), 1)
+        self.assertIn(str(self.root / "target/debug/dn7-agent-local"), notices[0])
+        self.assertIn(str(self.root / "target/debug/examples/provision"), notices[0])
+        with mock.patch.object(verify, "invoke", side_effect=evidence) as old, \
+                mock.patch.object(verify, "previews"), mock.patch.object(verify, "require_admin"), \
+                contextlib.redirect_stdout(io.StringIO()):
+            verify.integrate(trees, env, original=True)
+        self.assertEqual([args for args in commands if args not in notices],
+                         [tuple(map(str, call.args[3:])) for call in old.call_args_list])
         self.assertFalse(any("--failover" in args and "--offline-retirement" in args for args in commands))
         self.assertTrue(all("DN7_TEST_AGENT_METRICS" not in call.args[2] for call in run.call_args_list))
 

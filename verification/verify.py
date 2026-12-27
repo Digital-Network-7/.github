@@ -18,6 +18,20 @@ SCHEMA_13 = "8c42d28360550d08948603475c96fc9c438df26e9bc11a479765be1904269a38"
 BASE = "646b66636c5830730f5f8c85bf37d4353b3d3d95e4492fb0bf526b93d5f6f147"
 PLACEMENT_1 = "2d01779f8bf4a9b5fdf5caefab937c5265062c0201f015a2fe2486b76b39d257"
 UPSTREAM = "https://github.com/Digital-Network-7/DN7-Core.git"
+ENDPOINTS_1 = "e33aa6d71ebed7e53d7ee2ac039524ac817a41dbfcee2e29e9a9c7ff0e8752aa"
+
+# Only this exact pre-Endpoints stack predates the private fixtures. Never
+# infer a compatibility mode from missing files or incomplete test output.
+ORIGINAL_RUST = {
+    "Core": "9cc27141be9e9eccb19267d24d898b040ee265b1c8f6d4dcdaa09dff0d062fd1",
+    "Server": "318377e2d099a6c8b3c25058772ef5c136377dfd73618481a0f6b7d70e73ee11",
+    "Relay": "b6db3269db73144d6521ac4acbdd64bf14256d31a1af63d49c977cce4c191674",
+    "Agent": "94fa8d99e99fa8d578a6bf0f6c04b7be76fe2bae446e158f3661d1fda8544593",
+}
+
+
+def original_rust(pins):
+    return all(pins.get(name) == revision for name, revision in ORIGINAL_RUST.items())
 
 
 class Failure(Exception):
@@ -154,6 +168,12 @@ def preflight(sources, pins, env):
     git(core, env, "diff", "--quiet", "--no-ext-diff", PLACEMENT_1, pins["Core"], "--",
         "crates/dn7-protocol/src/placement/v1.rs", "crates/dn7-protocol/src/placement/v1",
         "contracts/placement/v1")
+    if not original_rust(pins):
+        git(core, env, "merge-base", "--is-ancestor", ENDPOINTS_1, pins["Core"])
+        git(core, env, "diff", "--quiet", "--no-ext-diff", ORIGINAL_RUST["Core"], pins["Core"], "--",
+            "crates/dn7-protocol/src/placement/v2.rs", "crates/dn7-protocol/src/placement/v2",
+            "contracts/placement/v2", "crates/dn7-protocol/src/network/v1.rs",
+            "crates/dn7-protocol/src/network/v1", "contracts/network/v1")
     git(repos["Server"], env, "merge-base", "--is-ancestor", SCHEMA_13, pins["Server"])
     return repos
 
@@ -516,6 +536,136 @@ REGRESSIONS = {
         "store::tests::background::saturated_inbox_waits_for_admission_but_real_storage_faults_are_fatal",
         "store::tests::bundled_sqlite_is_patched_and_preserves_checked_unsigned_values",
     ),
+    # Keep the original workspace requirements above. The Agent control tests
+    # retain their full names after moving from tools/local to the service lib.
+    "Server / private": (
+        "agent::link::private_allocation_never_falls_back_to_loopback_or_changes_the_identity",
+        "agent::monitoring::monitoring_records_only_fresh_authorized_pings_and_never_follows_replacement",
+        "agent::monitoring::monitoring_requires_both_consents_valid_revision_and_current_ownership",
+        "agent::routes::network::handover::stale_receipt_and_cross_carrier_echo_never_acknowledge_the_successor",
+        "agent::routes::placement::fleet::neither_registration_nor_redemption_can_publish_a_handover",
+        "networks::tests::carrier::credential_retirement_and_network_deletion_cannot_resurrect_an_intent",
+        "networks::tests::carrier::expiry_supersedes_unacknowledged_state_and_reconnect_replays_only_latest",
+        "networks::tests::carrier::missed_receipts_back_off_persistently_without_stranding_a_backward_clock",
+        "networks::tests::carrier::transfer_and_retirement_withdraw_only_the_old_carrier_without_reassigning_across_regions",
+        "tests::private_links_require_both_authorities_and_no_business_roles",
+        "transport::scope::tests::notices::notification_profiles_are_closed_and_match_the_approved_standby_exactly",
+        "transport::scope::tests::notices::only_the_exact_network_identity_can_serve_the_notice_path",
+        "transport::scope::tests::notices::reissued_standby_or_device_keys_are_never_valid_network_credentials",
+        "transport::scope::tests::private_agent_mtls_binds_each_exact_leaf_to_one_role_and_authority",
+        "transport::scope::tests::private_agent_rejects_swapped_pins_wrong_ip_and_insecure_material",
+        "transport::scope::tests::private_endpoints_require_explicit_scope_and_canonical_unicast",
+        "transport::scope::tests::private_relay_is_a_dedicated_identity_with_no_network_authority",
+    ),
+    "Relay / private": (
+        "control::tests::mandatory_notifications_fence_a_stalled_control_generation",
+        "networks::tests::distinct_networks_keep_independent_monotone_withdrawal_markers",
+        "networks::tests::private::local_and_private_roles_cannot_switch_scopes_or_mix_material",
+        "networks::tests::private::private_receiver_requires_peer_ip_pin_and_independent_tls13_role",
+        "networks::tests::structured_carrier_requires_one_exact_object",
+        "private_mode_cannot_reuse_a_loopback_role_or_turn_on_metering",
+        "routes::policy::tests::private_control_and_standby_require_tls13_and_independent_pins",
+        "routes::policy::tests::private_profile_never_selects_loopback_public_or_privileged_destinations",
+        "routes::policy::tests::private_standby_rejects_wrong_san_role_or_file_before_claim",
+    ),
+    "Agent / private": (
+        "deadlines::expired_allocation_replies_remain_distinct_from_wrong_requests",
+        "deadlines::late_ready_releases_only_the_matching_standby_even_if_poll_has_not_run",
+        "deadlines::late_refresh_checks_identity_and_sequence_but_never_extends_the_lease",
+        "deadlines::replies_immediately_before_the_deadlines_still_succeed",
+        "install::disk::installation_reserves_remaining_bytes_without_overflow",
+        "install::tests::a_conflict_never_deletes_the_other_managed_file_or_resets_an_update_floor",
+        "install::tests::a_linked_source_or_replaced_configuration_directory_cannot_redirect_a_repair",
+        "install::tests::a_signed_service_cannot_silently_become_an_unmanaged_profile",
+        "install::tests::altered_receipts_unrecognized_staging_and_links_are_not_adopted_or_removed",
+        "install::tests::baseline_cannot_come_from_a_link_or_a_shared_writable_source",
+        "install::tests::digest_architecture_linkage_and_size_are_checked_before_any_installation_write",
+        "install::tests::foreground_never_writes_a_service_and_systemd_paths_are_unambiguous",
+        "install::tests::interruption_before_receipt_or_during_each_publication_is_recoverable",
+        "install::tests::maintenance_excludes_live_services_and_upgrade_work_without_touching_their_files",
+        "install::tests::no_path_component_can_be_a_link_or_escape_a_private_installation",
+        "install::tests::public_entry_points_reject_unsupported_platforms_before_creating_files",
+        "install::tests::repeated_install_repairs_only_missing_files_and_uninstall_preserves_every_binding",
+        "no_default_release_root_target_or_external_worker_channel",
+        "pairing_requires_tty_or_explicit_fifo_and_configuration_errors_do_not_restart",
+        "placement::private::private_allocation_binds_the_current_server_decision_to_the_exact_peer_and_leaf",
+        "placement::private::private_negotiation_cannot_be_downgraded_or_injected_into_loopback",
+        "placement::private::private_route_declines_untrusted_network_peer_region_and_port_without_retiring_control",
+        "placement::private::private_route_rejects_wrong_correlation_device_and_boot",
+        "placement::private::private_slot_policy_requires_consistent_explicit_credential_scope",
+        "placement::private::private_timeout_does_not_mask_mismatch_or_apply_a_stale_profile_warning",
+        "private_service_has_explicit_lifecycle_commands_and_no_implicit_scope",
+        "tests::private::durable_service_expiry_is_distinct_from_the_lab_clock_and_bounded_by_the_leaf",
+        "tests::private::explicit_scope_requires_canonical_addresses_private_components_and_separate_keys",
+        "tests::private::high_water_survives_restart_and_rejects_previous_versions_and_conflicts",
+        "tests::private::interrupted_upgrade_is_transient_and_explicit_denial_is_final",
+        "tests::private::losing_a_binding_does_not_offer_pairing_against_a_used_journal",
+        "tests::private::missing_or_damaged_floor_disables_standby_but_preserves_control_on_restart",
+        "tests::private::real_private_handshake_rejects_wrong_pins_even_with_the_correct_ca_and_ip",
+        "transport::interrupted_handshake_writes_reconnect_without_retrying_certificate_failures",
+        "update::runtime::child::tests::single_v4_challenges_only",
+        "update::runtime::manager::tests::a_lingering_executable_is_transient_only_for_the_exclusive_owner",
+        "update::runtime::settings::tests::local_policy_requires_explicit_channel_names_and_canonical_nested_maps",
+        "update::source::http::tests::response_framing_allows_only_one_bounded_uncompressed_entity",
+        "update::source::http::tests::time_responses_require_their_own_media_type_limit_and_cache_policy",
+        "update::source::tests::authorities_names_and_public_keys_are_independent_across_the_two_services",
+        "update::source::tests::challenge_and_both_clock_boundaries_are_enforced_at_millisecond_precision",
+        "update::source::tests::only_literal_unicast_addresses_and_canonical_local_dns_names_are_eligible",
+        "update::source::tests::package_signing_identity_must_be_distinct_from_all_transport_keys",
+        "update::source::tests::tls::a_total_deadline_applies_even_when_tls_already_buffered_the_response",
+        "update::source::tests::tls::an_early_header_decision_drops_the_connection_without_draining_the_image",
+        "update::source::tests::tls::an_unexpected_leaf_or_a_bad_webpki_identity_never_receives_the_http_request",
+        "update::source::tests::tls::each_clock_request_needs_a_new_tls_bound_challenge",
+        "update::source::tests::tls::past_deadlines_do_not_connect_to_either_source",
+        "update::source::tests::tls::release_paths_and_short_or_extra_tls_bodies_follow_the_pinned_policy",
+        "update::supervisor::download::tests::a_late_success_is_still_a_transfer_timeout",
+        "update::supervisor::schedule::tests::retry_backoff_is_bounded_and_never_accelerates_rejected_images",
+        "update::supervisor::schedule::tests::startup_jitter_is_bounded_and_regular_checks_follow_the_configured_interval",
+        "update::tests::both_clocks_must_fit_the_release_window_and_an_old_reference_never_grants_admission",
+        "update::tests::distinct_signatures_bind_the_exact_manifest_and_binary_to_the_pinned_channel",
+        "update::tests::installed_baseline_matches_exact_binary_not_the_manifest_or_package",
+        "update::tests::matching_signatures_cannot_authorize_a_wrong_machine_or_dynamic_elf",
+        "update::tests::signed_but_incompatible_metadata_is_refused",
+        "update::tests::storage::supervisor::a_stable_local_trial_commits_offline_and_rollback_discards_pending_requests",
+        "update::tests::storage::supervisor::admission_keeps_running_while_the_release_worker_waits_for_bytes",
+        "update::tests::storage::supervisor::authenticated_headers_stop_current_and_failed_downloads_before_the_image",
+        "update::tests::storage::supervisor::automatic_checks_back_off_without_time_and_disable_cancels_only_an_automatic_request",
+        "update::tests::storage::supervisor::input::a_reference_expiring_during_transfer_prevents_staging_after_the_last_byte",
+        "update::tests::storage::supervisor::input::short_extra_and_unbounded_input_cannot_stage_or_replace_a_verified_release",
+        "update::tests::storage::supervisor::input::signed_oversize_length_and_incompatible_channel_are_rejected_before_the_body",
+        "update::tests::storage::supervisor::input::stale_reference_prevents_staging_and_activation_without_burning_the_build",
+        "update::tests::storage::supervisor::launch_window_tracks_only_the_image_selected_by_the_owner",
+        "update::tests::storage::supervisor::preflight_neither_reserves_nor_authorizes_a_future_activation",
+        "update::tests::storage::supervisor::preflight_rejects_a_short_trial_before_draining_the_live_worker",
+        "update::tests::storage::supervisor::recovery::a_worker_interrupted_around_any_staging_or_activation_write_reopens_only_the_confirmed_image",
+        "update::tests::storage::supervisor::recovery::an_automatic_trial_failure_reschedules_from_the_decision_and_withholds_the_bad_build",
+        "update::tests::storage::supervisor::signed_inspection_is_read_only_and_manual_activation_needs_explicit_admission",
+        "update::worker::artifact::tests::descriptor_and_cleanup_never_follow_path_replacements",
+        "update::worker::artifact::tests::foreign_files_links_and_mismatched_bytes_survive_recovery",
+        "update::worker::artifact::tests::interruption_at_each_publication_cut_can_recover_a_different_signed_selection",
+        "update::worker::artifact::tests::only_the_exact_private_siblings_and_an_eligible_image_are_accepted",
+        "update::worker::artifact::tests::replacement_receipt_cannot_authorize_cleanup_of_a_live_copy",
+        "update::worker::artifact::tests::verified_copy_is_private_read_only_exclusive_and_disposable",
+        "update::worker::pipe::tests::blocked_writes_consume_the_same_deadline_as_the_response",
+        "update::worker::pipe::tests::exchanges_bind_new_nonces_and_split_replies_to_the_matching_request",
+        "update::worker::pipe::tests::reads_have_a_hard_bound_for_silence_partial_invalid_excess_and_eof",
+        "update::worker::pipe::tests::rejects_unrelated_answers_wrong_build_and_noncanonical_tokens",
+        "update::worker::tests::exit_status_survives_repeated_waits_and_stop",
+        "update::worker::tests::stop_signals_eof_and_only_forces_its_own_unresponsive_child",
+    ),
+    "Agent / private_fixture": (
+        "tests::distinct_uid_material_keeps_only_public_standby_pins_on_server",
+        "tests::notifications_share_only_public_certificates_and_the_approved_carrier",
+    ),
+    "Agent / update_fixture": (
+        "packets::tests::a_missing_or_wrong_pin_and_non_private_images_are_refused",
+        "tests::clock_and_mirror_use_the_real_pinned_client_and_signed_release_verifier",
+        "tests::pinned_downloads_obey_manual_checks_live_admission_and_restart_fences",
+    ),
+    "Agent / diagnostics": (
+        "diagnostic_version_and_build_match_the_workspace_without_changing_the_version_flag",
+        "explicit_commands_only_and_no_echo_of_arguments",
+    ),
 }
 
 
@@ -538,7 +688,7 @@ def standby_fixture(env):
     return Path(env["CARGO_TARGET_DIR"]).parent / "standby.json"
 
 
-def rust(trees, env):
+def rust(trees, env, *, original=False):
     core = trees["Core"]
     invoke("Core / all features", core, env, "cargo", "test", "--workspace",
            "--all-features", "--frozen")
@@ -550,6 +700,8 @@ def rust(trees, env):
         invoke("Core / " + script, core, env, "sh", script, *options)
 
     invoke("Core / Placement V2", core, env, "sh", "contracts/placement/v2/test-interop.sh")
+    if not original:
+        invoke("Core / Endpoints V1", core, env, "sh", "contracts/endpoints/v1/test-interop.sh")
     builds = {
         "Server": ("--bin", "dn7-server", "--example", "admin_budget"),
         "Relay": ("--workspace", "--bins"),
@@ -565,6 +717,8 @@ def rust(trees, env):
         result = invoke(name + " / tests", trees[name], settings, "cargo", "test",
                         "--workspace", "--frozen", capture=True)
         require_regressions(name, result)
+        if not original:
+            require_regressions(name + " / private", result)
         print("Passed ", name, "workspace and required regressions", flush=True)
         invoke(name + " / build", trees[name], env, "cargo", "build", "--frozen", *args)
     backups(trees, env)
@@ -578,8 +732,53 @@ def rust(trees, env):
            "python3", "-B", "scripts/test_linux_userspace.py")
     invoke("Agent / consecutive listeners", trees["Agent"], env,
            "python3", "-B", "tools/local/lab/test_ports.py")
+    if not original:
+        agent_checks(trees["Agent"], env)
     invoke("Relay / measurement checks", trees["Relay"], env,
            "python3", "-B", "tools/lab/load/test_local.py")
+
+
+NOTICE_MARKERS = (
+    b"The first authenticated receiver acknowledged the owner's request.",
+    b"The replacement acknowledged its own revision with the old withdrawal pending.",
+    b"A new request used the confirmed replacement. No forwarding was granted.",
+)
+UPDATE_LAUNCHER = b"Passed isolated update launcher checks."
+
+
+def require_steps(label, output, expected):
+    if tuple(output.splitlines()) != expected:
+        raise Failure(label + " missing or ambiguous verification evidence")
+
+
+def agent_checks(agent, env):
+    # Cargo's default workspace run does not execute example unit tests.
+    # A full service build cannot substitute for the diagnostic-only CLI.
+    for suite, args in (
+            ("private_fixture", ("-p", "dn7-agent-local", "--example", "private_fixture")),
+            ("update_fixture", ("-p", "dn7-agent-local", "--example", "update_fixture")),
+            ("diagnostics", ("-p", "dn7-agent", "--no-default-features", "--test", "cli"))):
+        label = "Agent / " + suite
+        print("Running", label, flush=True)
+        output = invoke(label, agent, dict(env, CARGO_TERM_COLOR="never"),
+                        "cargo", "test", "--frozen", *args, capture=True)
+        require_regressions(label, output)
+        print("Passed ", label, flush=True)
+    invoke("Agent / service build", agent, env, "cargo", "build", "--frozen",
+           "-p", "dn7-agent", "--bin", "dn7-agent")
+    for suite in ("private", "monitoring"):
+        invoke("Agent / offline " + suite, agent, env, "python3", "-I", "-B",
+               f"tools/local/lab/private/test_{suite}.py")
+    invoke("Agent / offline updates", agent, env, "python3", "-B", "-S",
+           "tools/local/lab/updates/test_updates.py")
+    # This mode only checks the launcher's predicates and sample results.
+    # Never start a namespace, install a service or enable privileged jobs.
+    label = "Agent / offline update launcher"
+    print("Running", label, flush=True)
+    output = invoke(label, agent, env, "sh", "tools/local/lab/updates/run-linux.sh",
+                    "--self-test", capture=True)
+    require_steps(label, output, (UPDATE_LAUNCHER,))
+    print("Passed ", label, flush=True)
 
 
 # The rehearsal uses synthetic inputs and emits fixed, non-sensitive completion
@@ -690,7 +889,7 @@ def require_admin(output):
     raise Failure("missing or ambiguous Admin worker verification")
 
 
-def integrate(trees, env):
+def integrate(trees, env, *, original=False):
     debug = Path(env["CARGO_TARGET_DIR"]) / "debug"
     server = debug / "dn7-server"
     relay = debug / "dn7-relay"
@@ -726,6 +925,14 @@ def integrate(trees, env):
                     routes / "handover.py", *stack, "--failover", capture=True, seconds=260)
     require_failover(result)
     print("Passed  Agent / sustained same-region Relay outage", flush=True)
+
+    if not original:
+        label = "Agent / two-Relay network request handover"
+        print("Running", label, flush=True)
+        report = invoke(label, trees["Agent"], env, "python3", "-B",
+                        routes / "notice_handover.py", *stack, capture=True, seconds=260)
+        require_steps(label, report, NOTICE_MARKERS)
+        print("Passed ", label, flush=True)
 
     mini = trees["MiniApp"]
     invoke("MiniApp / fragmented terminal output", mini, env, "node",
@@ -794,6 +1001,9 @@ def main():
         print("Using candidate manifest. The recorded baseline stays unchanged.", flush=True)
     pins = read_lock(args.candidate or HERE / "stack.json")
     repos = preflight(args.sources.resolve(), pins, env)
+    original = original_rust(pins)
+    print("Using the original pre-Endpoints checks." if original else
+          "Using the extended private link and signed update checks.", flush=True)
     if args.check:
         print("Source pins verified. No builds or application tests run.")
         return
@@ -806,10 +1016,10 @@ def main():
         env = prepare(root, env)
         trees = materialize(root, repos, pins, env)
         dependencies(trees, env)
-        rust(trees, env)
+        rust(trees, env, original=original)
         upgrade(trees, env)
         clients(trees, env)
-        integrate(trees, env)
+        integrate(trees, env, original=original)
     print("Passed the pinned, local DN7 stack checks.")
 
 
